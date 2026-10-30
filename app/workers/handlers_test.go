@@ -445,6 +445,7 @@ func TestMessagesEndpoints(t *testing.T) {
 		Bounces      []*BounceDTO      `json:"bounces"`
 		TextSections []string          `json:"text_sections"`
 		Headers      map[string]string `json:"headers"`
+		Parts        MessagePartsDTO   `json:"parts"`
 	}
 	decode(t, rec.Body.Bytes(), &detail)
 	if detail.Message.MessageKey != s.keys[1] || detail.Bounce == nil || detail.Bounce.OriginalRecipient != "jiro@nowhere.example.org" {
@@ -456,6 +457,17 @@ func TestMessagesEndpoints(t *testing.T) {
 	}
 	if detail.Headers["Subject"] == "" || detail.Headers["From"] == "" {
 		t.Errorf("headers must be decoded from the .eml: %v", detail.Headers)
+	}
+	// Every MIME entity is listed; the text section is numbered like
+	// text_sections.
+	sectioned := 0
+	for _, p := range detail.Parts.Parts {
+		if p.Role == mailengine.PartRoleText && p.Section >= 1 {
+			sectioned++
+		}
+	}
+	if len(detail.Parts.Parts) == 0 || sectioned != detail.Message.TextCount {
+		t.Errorf("parts: %+v (text sections %d)", detail.Parts.Parts, detail.Message.TextCount)
 	}
 	if detail.Message.Rule == "" || !detail.Message.IsBounce || detail.Message.GroupKey == "" {
 		t.Errorf("detection outcome: %+v", detail.Message)

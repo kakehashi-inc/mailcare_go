@@ -316,6 +316,16 @@ var samples = []sample{
 		category: categoryUserUnknown, unit: "rokuro@dept.example.edu",
 	},
 	{
+		// A local delivery program failed: the delivery-status part gives only
+		// its exit code, the transcript says why.
+		file: "sendmail_mailer_error.eml", isBounce: true, kind: bounceKindFailed, rule: "dsn_report",
+		subject: "Returned mail: see transcript for details", fromAddr: "MAILER-DAEMON@www1.hosting.example.ne.jp",
+		recipient: "shichiro@customer.example.com", domain: "customer.example.com", status: "5.3.0", smtp: "550",
+		origSubj: "Campus event", origMsgID: "campus-0010@example.jp",
+		responsble: responsibleRecipient, diagHas: "maildir over quota",
+		category: categoryMailboxFull, unit: "shichiro@customer.example.com",
+	},
+	{
 		file: "spamhaus_block_a.eml", isBounce: true, kind: bounceKindFailed, rule: "dsn_report",
 		subject: "Undelivered Mail Returned to Sender", fromAddr: "MAILER-DAEMON@mx1.example.jp",
 		recipient: "ichiro@customer.example.com", domain: "customer.example.com", status: "5.7.1", smtp: "550",
@@ -1755,6 +1765,24 @@ var categoryCases = []categoryCase{
 		diag:      "503 5.5.1 Error: need MAIL command",
 		recipient: "j@customer.example.com", from: "newsletter@example.jp", reporting: "mx1.example.jp",
 		category: categoryServerConfig, unit: "mx1.example.jp", authority: "customer.example.com", actionable: true, respons: responsibleSender,
+	},
+	{
+		name: "maildrop over quota 5.3.0", kind: bounceKindFailed, status: "5.3.0",
+		diag:      "maildrop: maildir over quota.",
+		recipient: "j@customer.example.com", from: "newsletter@example.jp", reporting: "mx1.example.jp",
+		category: categoryMailboxFull, unit: "j@customer.example.com", authority: "", actionable: false, respons: responsibleRecipient,
+	},
+	{
+		name: "mailer error 5.3.0 without wording", kind: bounceKindFailed, status: "5.3.0",
+		diag:      "554 5.3.0 unknown mailer error 1",
+		recipient: "j@customer.example.com", from: "newsletter@example.jp", reporting: "mx1.example.jp",
+		category: categoryUnknownFailure, unit: "customer.example.com", authority: "5.3.0 554 5.3.0 unknown mailer error <n>", actionable: true, respons: responsibleUnknown,
+	},
+	{
+		name: "outlook mailbox unavailable 5.5.0", kind: bounceKindFailed, status: "5.5.0",
+		diag:      "550 5.5.0 Requested action not taken: mailbox unavailable (S2017062302). [DB3PEPF00008860.eurprd02.prod.outlook.com 2026-04-22T11:58:02.533Z 08DE9FD535416B83]",
+		recipient: "j@hotmail.com", from: "newsletter@example.jp", reporting: "mx1.example.jp",
+		category: categoryUserUnknown, unit: "j@hotmail.com", authority: "", actionable: false, respons: responsibleRecipient,
 	},
 	{
 		name: "tls required", kind: bounceKindFailed, status: "",

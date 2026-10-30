@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.3.3] - 2026-10-30
+
+### Fixed
+
+- A bounce that reports a full or nonexistent recipient mailbox is no longer shown as a sending server configuration problem when the receiving server uses a generic status code (such as "mailbox unavailable" from Outlook). Status 5.3.0 alone is no longer taken as a sending-side problem.
+- When a receiving server's delivery program fails (for example maildrop reporting "maildir over quota" on a Sendmail server), the reason it reported is shown as the diagnostic instead of its exit code, and the bounce is classified by that reason.
+- Run "Reclassify" once to apply these changes to mail already received.
+
+### Added
+
+- The message details show every part of a mail that can be read as text, not only the headers and the body: the delivery status report of a bounce field by field (exactly as the notice wrote it), the headers of the returned original message, a DMARC aggregate report as a table along with its XML, and any text attachment. A new "Structure" tab lists every MIME part with its type, file name, charset and size.
+
 ## [0.3.2] - 2026-10-22
 
 ### Changed

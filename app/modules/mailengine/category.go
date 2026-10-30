@@ -216,7 +216,16 @@ var categoryRules = []categoryRule{
 		return contentRejectedRe.MatchString(f.text)
 	}},
 	{"server_config", categoryServerConfig, func(f *categoryFacts) bool {
-		return statusClass(f.status, "5.5.", "5.6.") || f.status == "5.3.0" || serverConfigRe.MatchString(f.text)
+		if serverConfigRe.MatchString(f.text) {
+			return true
+		}
+		// 5.5.x / 5.6.x are also put on recipient-side failures by some receiving
+		// servers ("550 5.5.0 mailbox unavailable" from Outlook); the
+		// recipient-side wording then decides. 5.3.0 ("other or undefined mail
+		// system status") is not a status of the sending side at all: sendmail
+		// gives it when the delivery program of the receiving host fails, so
+		// only the wording can tell.
+		return statusClass(f.status, "5.5.", "5.6.") && !f.recipientWording()
 	}},
 	// A delay notice whose reason is none of the sending-side problems
 	// above is a plain delay, whatever its wording says about the recipient.
@@ -463,6 +472,12 @@ func (f *categoryFacts) senderRejection() bool {
 		return true
 	}
 	return f.senderAddress != "" && policyStatusRe.MatchString(f.status) && strings.Contains(f.text, f.senderAddress)
+}
+
+// recipientWording reports whether the diagnostic names a problem of the
+// recipient mailbox itself (unknown, full or disabled).
+func (f *categoryFacts) recipientWording() bool {
+	return userUnknownRe.MatchString(f.text) || mailboxFullRe.MatchString(f.text) || mailboxDisabledRe.MatchString(f.text)
 }
 
 // unit resolves the unit_value of a category, lower-cased, with the fallbacks

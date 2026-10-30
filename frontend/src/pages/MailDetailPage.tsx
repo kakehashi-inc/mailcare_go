@@ -2,6 +2,15 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useParams } from 'react-router-dom';
 import { getMailbox, getMessage, messageHtmlUrl, messageRawUrl } from '../api/client';
+import {
+    DeliveryStatusView,
+    DmarcReportView,
+    OriginalHeadersView,
+    PartStructure,
+    TEXT_BODY,
+    partHasText,
+    usePartLabel,
+} from '../components/domain/MessageParts';
 import { BounceKindBadge, ResponsibleBadge } from '../components/domain/StatusBadges';
 import { Alert } from '../components/ui/Alert';
 import { Card, CardHeader } from '../components/ui/Card';
@@ -18,8 +27,12 @@ import { useAsync } from '../hooks/useAsync';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { formatBytes } from '../utils/format';
 
-/** Tab keys: the headers, then one tab per text section and per HTML section (text-1, html-2, ...). */
-type BodyTab = 'headers' | `text-${number}` | `html-${number}`;
+/**
+ * Tab keys: the headers, then one tab per entity with something to show in
+ * MIME order (a text or HTML section, text-1 / html-2; any other part by its
+ * index in parts, part-3), then the MIME structure.
+ */
+type BodyTab = 'headers' | 'structure' | `text-${number}` | `html-${number}` | `part-${number}`;
 
 /** Renders one value of the parsed-message JSON: scalars inline, arrays as lines, objects as a nested list. */
 function HeaderValue({ value }: { value: unknown }) {
@@ -60,15 +73,13 @@ function HeaderValue({ value }: { value: unknown }) {
 const BUTTON_LINK =
     'inline-flex min-h-tap items-center justify-center gap-2 rounded-md border border-line bg-surface px-4 py-2 text-base font-medium text-ink transition-colors hover:bg-well focus:outline-none focus-visible:ring-2 focus-visible:ring-accent';
 
-const TEXT_BODY =
-    'max-h-[70vh] overflow-auto whitespace-pre-wrap break-words rounded-md bg-well p-3 font-mono text-sm leading-relaxed text-ink';
-
 export function MailDetailPage() {
     const { t } = useTranslation();
     const { mailboxId = '', messageKey = '' } = useParams();
     const id = Number(mailboxId);
     const mailbox = useAsync(() => getMailbox(id), [id]);
     const detail = useAsync(() => getMessage(id, messageKey), [id, messageKey]);
+    const partLabel = usePartLabel();
     // The chosen tab is remembered per message so that moving to another
     // mail starts from its default tab again.
     const [chosen, setChosen] = useState<{ key: string; tab: BodyTab } | null>(null);
@@ -88,7 +99,8 @@ export function MailDetailPage() {
         );
     }
 
-    const { message, bounce, bounces, text_sections, headers } = detail.data;
+    const { message, bounce, bounces, text_sections, headers, parts } = detail.data;
+    const partList = parts?.parts ?? [];
     // Every recipient block of the notice (older servers send only the first).
     const blocks = bounces && bounces.length > 0 ? bounces : bounce ? [bounce] : [];
     const headerEntries = Object.entries(headers ?? {}).filter(([, v]) => v !== null && v !== undefined && v !== '');
@@ -98,26 +110,65 @@ export function MailDetailPage() {
     const htmlNumbers = Array.from({ length: Math.max(0, message.html_count) }, (_, i) => i + 1);
     const hasText = sections.length > 0;
     const hasHtml = htmlNumbers.length > 0;
-    // Headers first, then one tab per section with content. A lone section
-    // keeps the plain label; several of a kind are numbered in MIME order.
+    const textTab = (n: number) => ({
+        key: `text-${n}` as const,
+        label: sections.length === 1 ? t('page.mailDetail.tabText') : t('page.mailDetail.tabTextN', { index: n }),
+        icon: 'notes',
+    });
+    const htmlTab = (n: number) => ({
+        key: `html-${n}` as const,
+        label: htmlNumbers.length === 1 ? t('page.mailDetail.tabHtml') : t('page.mailDetail.tabHtmlN', { index: n }),
+        icon: 'code',
+    });
+    // Headers first, then every entity with something to show in MIME order:
+    // the sections, the decoded machine-readable parts and any other part
+    // that reads as text (attachments and the original's own parts
+    // included). Only binary and blank parts get no tab; the structure tab
+    // lists them all.
     const bodyTabs: { key: BodyTab; label: string; icon: string }[] = [
         { key: 'headers', label: t('page.mailDetail.tabHeaders'), icon: 'list' },
-        ...sections.map((_, i) => ({
-            key: `text-${i + 1}` as const,
-            label:
-                sections.length === 1 ? t('page.mailDetail.tabText') : t('page.mailDetail.tabTextN', { index: i + 1 }),
-            icon: 'notes',
-        })),
-        ...htmlNumbers.map(n => ({
-            key: `html-${n}` as const,
-            label:
-                htmlNumbers.length === 1 ? t('page.mailDetail.tabHtml') : t('page.mailDetail.tabHtmlN', { index: n }),
-            icon: 'code',
-        })),
     ];
+    const partTabs = new Map<number, BodyTab>();
+    const shownText = new Set<number>();
+    const shownHtml = new Set<number>();
+    partList.forEach((p, i) => {
+        let tab: { key: BodyTab; label: string; icon: string } | null = null;
+        if (p.role === 'text' && p.section >= 1 && p.section <= sections.length) {
+            tab = textTab(p.section);
+            shownText.add(p.section);
+        } else if (p.role === 'html' && p.section >= 1 && p.section <= htmlNumbers.length) {
+            tab = htmlTab(p.section);
+            shownHtml.add(p.section);
+        } else if (p.role === 'delivery_status') {
+            tab = { key: `part-${i}`, label: t('page.mailDetail.tabDeliveryStatus'), icon: 'fact_check' };
+        } else if (p.role === 'original_message' || p.role === 'original_headers') {
+            tab = { key: `part-${i}`, label: t('page.mailDetail.tabOriginal'), icon: 'forward_to_inbox' };
+        } else if (p.role === 'dmarc_report') {
+            tab = { key: `part-${i}`, label: t('page.mailDetail.tabDmarc'), icon: 'shield' };
+        } else if (p.role !== 'multipart' && partHasText(p)) {
+            tab = { key: `part-${i}`, label: partLabel(p), icon: 'attach_file' };
+        }
+        if (tab) {
+            bodyTabs.push(tab);
+            partTabs.set(i, tab.key);
+        }
+    });
+    // Sections the structure does not name (a message the MIME parser could
+    // not split keeps its raw body as one text section).
+    sections.forEach((_, i) => {
+        if (!shownText.has(i + 1)) bodyTabs.push(textTab(i + 1));
+    });
+    htmlNumbers.forEach(n => {
+        if (!shownHtml.has(n)) bodyTabs.push(htmlTab(n));
+    });
+    if (partList.length > 0) {
+        bodyTabs.push({ key: 'structure', label: t('page.mailDetail.tabStructure'), icon: 'account_tree' });
+    }
     // The body is what a reader opens a mail for, so the first section is
-    // selected by default and the headers only when there is no body.
-    const defaultTab: BodyTab = hasText ? 'text-1' : hasHtml ? 'html-1' : 'headers';
+    // selected by default, else the first part with something to show (a
+    // DMARC report, an attachment), and the headers only when there is none.
+    const firstPart = bodyTabs.find(b => b.key !== 'headers' && b.key !== 'structure');
+    const defaultTab: BodyTab = hasText ? 'text-1' : hasHtml ? 'html-1' : (firstPart?.key ?? 'headers');
     const activeTab = tab !== null && bodyTabs.some(b => b.key === tab) ? tab : defaultTab;
     const bodySourceKey = message.body_source === 'text' ? 'text' : message.body_source === 'html' ? 'html' : 'none';
 
@@ -274,6 +325,28 @@ export function MailDetailPage() {
                                 <pre className={TEXT_BODY}>{section}</pre>
                             </TabPanel>
                         ))}
+                        {partList.map((p, i) =>
+                            partTabs.get(i) !== `part-${i}` ? null : (
+                                <TabPanel key={`part-${i}`} id={`part-${i}`} active={activeTab === `part-${i}`}>
+                                    {p.role === 'delivery_status' && parts ? (
+                                        <DeliveryStatusView parts={parts} part={p} />
+                                    ) : (p.role === 'original_message' || p.role === 'original_headers') && parts ? (
+                                        <OriginalHeadersView parts={parts} part={p} />
+                                    ) : p.role === 'dmarc_report' ? (
+                                        <DmarcReportView report={parts?.dmarc ?? null} part={p} />
+                                    ) : (
+                                        <pre className={TEXT_BODY}>{p.text}</pre>
+                                    )}
+                                </TabPanel>
+                            )
+                        )}
+                        <TabPanel id='structure' active={activeTab === 'structure'}>
+                            <PartStructure
+                                parts={partList}
+                                tabOf={i => partTabs.get(i) ?? null}
+                                onOpen={key => setTab(key as BodyTab)}
+                            />
+                        </TabPanel>
                         {htmlNumbers.map(n => (
                             <TabPanel key={`html-${n}`} id={`html-${n}`} active={activeTab === `html-${n}`}>
                                 <Alert tone='info' className='mb-3'>

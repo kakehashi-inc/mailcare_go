@@ -152,17 +152,22 @@ func (c *core) handleGetMessage(w http.ResponseWriter, r *http.Request) {
 	}
 	// The headers are decoded from the .eml on request (nothing but the raw
 	// file and the body sections is stored next to the index).
+	// parts is every MIME entity with its content when it reads as text, and
+	// the delivery-status, original headers and DMARC report decoded.
 	headers := map[string]string{}
+	parts := MessagePartsDTO{Parts: []MessagePartDTO{}}
 	if raw, err := mailengine.ReadMessageFile(c.mailsRoot, mb.Address, m.MessageKey, "eml"); err == nil {
 		if pm := mailengine.ParseMessage(raw); pm != nil && pm.Headers != nil {
 			headers = pm.Headers
 		}
+		parts = toMessagePartsDTO(mailengine.InspectMessage(raw))
 	} else if !errors.Is(err, os.ErrNotExist) {
 		writeInternalError(w, "failed to read the raw message", err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"message": toMessageDTO(m), "bounce": bounce, "bounces": bounces, "text_sections": sections, "headers": headers,
+		"parts": parts,
 	})
 }
 

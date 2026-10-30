@@ -87,11 +87,19 @@ var errDMARCTooLarge = errors.New("mailengine: DMARC report document too large")
 // than by the declared type or the file name. nil means the attachment is no
 // report.
 func parseDMARCAttachment(data []byte) *DMARCReport {
+	rep, _ := readDMARCAttachment(data)
+	return rep
+}
+
+// readDMARCAttachment is parseDMARCAttachment that also returns the report
+// document it read (the decompressed XML of a zip or gzip attachment, the
+// attachment itself otherwise; nil with a nil report).
+func readDMARCAttachment(data []byte) (*DMARCReport, []byte) {
 	switch {
 	case bytes.HasPrefix(data, []byte("PK\x03\x04")):
 		zr, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
 		if err != nil {
-			return nil
+			return nil, nil
 		}
 		budget := int64(maxDMARCReportSize)
 		for _, f := range zr.File {
@@ -99,7 +107,7 @@ func parseDMARCAttachment(data []byte) *DMARCReport {
 				continue
 			}
 			if budget <= 0 {
-				return nil
+				return nil, nil
 			}
 			rc, err := f.Open()
 			if err != nil {
@@ -109,29 +117,37 @@ func parseDMARCAttachment(data []byte) *DMARCReport {
 			rc.Close()
 			budget -= used
 			if err != nil {
-				return nil
+				return nil, nil
 			}
 			if rep := parseDMARCXML(doc); rep != nil {
-				return rep
+				return rep, doc
 			}
 		}
-		return nil
+		return nil, nil
 	case bytes.HasPrefix(data, []byte{0x1f, 0x8b}):
 		gr, err := gzip.NewReader(bytes.NewReader(data))
 		if err != nil {
-			return nil
+			return nil, nil
 		}
 		defer gr.Close()
 		doc, _, err := readLimited(gr, maxDMARCReportSize)
 		if err != nil {
-			return nil
+			return nil, nil
 		}
-		return parseDMARCXML(doc)
+		return withDoc(parseDMARCXML(doc), doc)
 	}
 	if len(data) > maxDMARCReportSize {
-		return nil
+		return nil, nil
 	}
-	return parseDMARCXML(data)
+	return withDoc(parseDMARCXML(data), data)
+}
+
+// withDoc pairs a report with its document (nil for no report).
+func withDoc(rep *DMARCReport, doc []byte) (*DMARCReport, []byte) {
+	if rep == nil {
+		return nil, nil
+	}
+	return rep, doc
 }
 
 // readLimited reads r whole unless it exceeds limit bytes. A document is

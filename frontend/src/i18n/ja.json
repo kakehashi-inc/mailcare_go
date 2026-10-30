@@ -591,6 +591,16 @@
             "open": "未対応",
             "issues": "遅延・障害の履歴",
             "all": "すべて"
+        },
+        "partRole": {
+            "multipart": "マルチパート",
+            "text": "本文テキスト",
+            "html": "本文 HTML",
+            "delivery_status": "配信状態（DSN）",
+            "original_message": "元のメール",
+            "original_headers": "元のメールのヘッダー",
+            "dmarc_report": "DMARC レポート",
+            "other": "その他"
         }
     },
     "field": {
@@ -945,14 +955,55 @@
             "tabHeaders": "ヘッダー",
             "tabTextN": "テキスト {{index}}",
             "tabHtmlN": "HTML {{index}}",
+            "tabDeliveryStatus": "配信状態（DSN）",
+            "tabOriginal": "元のメール",
+            "tabDmarc": "DMARC レポート",
+            "tabStructure": "構成",
             "noBody": "本文はありません。",
-            "noBodyHint": "テキストと HTML のどちらの本文も空です。ヘッダーの確認と原文のダウンロードはできます。",
+            "noBodyHint": "テキストと HTML のどちらの本文も空です。ヘッダーとほかのパートは各タブで、MIME の構成は「構成」タブで確認できます。",
             "noHeaders": "ヘッダーはありません。",
             "htmlSandboxNote": "HTML は、スクリプトと外部画像を無効にして表示しています。",
             "extract": {
                 "title": "抽出結果",
                 "none": "抽出結果はありません。",
                 "notTarget": "このメールは処理対象ではありません。"
+            },
+            "parts": {
+                "inOriginal": "元のメール: {{name}}",
+                "raw": "原文",
+                "rawExtracted": "原文（展開した XML）",
+                "dsnMessage": "通知全体の項目",
+                "dsnRecipient": "宛先 {{index}}",
+                "noFields": "項目を読み取れませんでした。",
+                "originalSource": "取得元: {{source}}",
+                "originalPartsHint": "元のメールの本文と添付は、それぞれのタブに表示しています。",
+                "originalHeaders": "元のメールのヘッダー",
+                "noParts": "MIME の構成を読み取れませんでした。",
+                "contentType": "種類",
+                "filename": "ファイル名",
+                "charset": "文字コード",
+                "size": "サイズ",
+                "readAs": "読み取り",
+                "display": "表示",
+                "ofOriginal": "（元のメール）",
+                "open": "表示する",
+                "binary": "バイナリ（原文のダウンロードで確認）",
+                "blank": "内容なし",
+                "dmarc": {
+                    "org": "送信元（レポート作成者）",
+                    "reportId": "レポート ID",
+                    "period": "対象期間",
+                    "domain": "ドメイン",
+                    "policy": "ポリシー",
+                    "records": "レコード（{{count}} 件）",
+                    "sourceIp": "送信 IP",
+                    "count": "通数",
+                    "disposition": "処置",
+                    "headerFrom": "Header From",
+                    "envelopeFrom": "Envelope From",
+                    "dkimAuth": "DKIM 認証結果",
+                    "spfAuth": "SPF 認証結果"
+                }
             }
         },
         "tools": {

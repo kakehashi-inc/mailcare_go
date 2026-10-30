@@ -7,6 +7,7 @@ import (
 	"mailcare/app/models"
 	"mailcare/app/modules"
 	"mailcare/app/modules/agent"
+	"mailcare/app/modules/mailengine"
 )
 
 // Response DTOs (see the system design document (Documents) section 9.3). Times are
@@ -595,4 +596,143 @@ func orDefaultStr(v, def string) string {
 		return def
 	}
 	return v
+}
+
+// MessagePartsDTO is the reading of a message for display
+// (mailengine.InspectMessage): every MIME entity in tree order and the
+// machine-readable parts decoded field by field.
+type MessagePartsDTO struct {
+	Parts          []MessagePartDTO    `json:"parts"`
+	DeliveryStatus *DeliveryStatusDTO  `json:"delivery_status"`
+	Original       *OriginalHeadersDTO `json:"original"`
+	DMARC          *DMARCReportDTO     `json:"dmarc"`
+}
+
+// MessagePartDTO is one MIME entity. Section is the text / HTML section the
+// part became (0 for other roles); Text is the content of any other leaf
+// that reads as text ("" when binary or blank).
+type MessagePartDTO struct {
+	Depth       int    `json:"depth"`
+	InOriginal  bool   `json:"in_original"`
+	ContentType string `json:"content_type"`
+	Charset     string `json:"charset"`
+	Disposition string `json:"disposition"`
+	Filename    string `json:"filename"`
+	Size        int    `json:"size"`
+	Role        string `json:"role"`
+	Section     int    `json:"section"`
+	Binary      bool   `json:"binary"`
+	Text        string `json:"text"`
+	// Extracted is the decompressed document of a zip / gzip DMARC report.
+	Extracted string `json:"extracted"`
+}
+
+// HeaderFieldDTO is one field as written in the message.
+type HeaderFieldDTO struct {
+	Name  string `json:"name"`
+	Value string `json:"value"`
+}
+
+// DeliveryStatusDTO is the delivery-status part: the per-message fields and
+// one field list per recipient block.
+type DeliveryStatusDTO struct {
+	Message    []HeaderFieldDTO   `json:"message"`
+	Recipients [][]HeaderFieldDTO `json:"recipients"`
+}
+
+// OriginalHeadersDTO is the header block of the returned original message
+// and the media type it came from.
+type OriginalHeadersDTO struct {
+	Source  string           `json:"source"`
+	Headers []HeaderFieldDTO `json:"headers"`
+}
+
+// DMARCReportDTO is the DMARC aggregate report a message carries.
+type DMARCReportDTO struct {
+	OrgName  string                 `json:"org_name"`
+	ReportID string                 `json:"report_id"`
+	BeginAt  *string                `json:"begin_at"`
+	EndAt    *string                `json:"end_at"`
+	Domain   string                 `json:"domain"`
+	Policy   string                 `json:"policy"`
+	Records  []DMARCReportRecordDTO `json:"records"`
+}
+
+// DMARCReportRecordDTO is one <record> of a report.
+type DMARCReportRecordDTO struct {
+	SourceIP     string               `json:"source_ip"`
+	Count        int                  `json:"count"`
+	Disposition  string               `json:"disposition"`
+	DKIM         string               `json:"dkim"`
+	SPF          string               `json:"spf"`
+	HeaderFrom   string               `json:"header_from"`
+	EnvelopeFrom string               `json:"envelope_from"`
+	DKIMResults  []DMARCAuthResultDTO `json:"dkim_results"`
+	SPFResults   []DMARCAuthResultDTO `json:"spf_results"`
+}
+
+// DMARCAuthResultDTO is one auth_results entry (Scope is the DKIM selector
+// or the SPF scope).
+type DMARCAuthResultDTO struct {
+	Domain string `json:"domain"`
+	Result string `json:"result"`
+	Scope  string `json:"scope"`
+}
+
+func toHeaderFieldDTOs(fields []mailengine.HeaderField) []HeaderFieldDTO {
+	out := make([]HeaderFieldDTO, 0, len(fields))
+	for _, f := range fields {
+		out = append(out, HeaderFieldDTO{Name: f.Name, Value: f.Value})
+	}
+	return out
+}
+
+func toDMARCAuthResultDTOs(list []mailengine.DMARCAuthResult) []DMARCAuthResultDTO {
+	out := make([]DMARCAuthResultDTO, 0, len(list))
+	for _, a := range list {
+		out = append(out, DMARCAuthResultDTO{Domain: a.Domain, Result: a.Result, Scope: a.Scope})
+	}
+	return out
+}
+
+func toMessagePartsDTO(mp *mailengine.MessageParts) MessagePartsDTO {
+	dto := MessagePartsDTO{Parts: make([]MessagePartDTO, 0, len(mp.Parts))}
+	for _, p := range mp.Parts {
+		dto.Parts = append(dto.Parts, MessagePartDTO{
+			Depth: p.Depth, InOriginal: p.InOriginal, ContentType: p.ContentType, Charset: p.Charset,
+			Disposition: p.Disposition, Filename: p.Filename, Size: p.Size, Role: p.Role, Section: p.Section,
+			Binary: p.Binary, Text: p.Text, Extracted: p.Extracted,
+		})
+	}
+	if ds := mp.DeliveryStatus; ds != nil {
+		d := &DeliveryStatusDTO{Message: toHeaderFieldDTOs(ds.Message), Recipients: make([][]HeaderFieldDTO, 0, len(ds.Recipients))}
+		for _, r := range ds.Recipients {
+			d.Recipients = append(d.Recipients, toHeaderFieldDTOs(r))
+		}
+		dto.DeliveryStatus = d
+	}
+	if o := mp.Original; o != nil {
+		dto.Original = &OriginalHeadersDTO{Source: o.Source, Headers: toHeaderFieldDTOs(o.Headers)}
+	}
+	if r := mp.DMARC; r != nil {
+		d := &DMARCReportDTO{
+			OrgName: r.OrgName, ReportID: r.ReportID, Domain: r.Domain, Policy: r.Policy,
+			Records: make([]DMARCReportRecordDTO, 0, len(r.Records)),
+		}
+		if !r.Begin.IsZero() {
+			d.BeginAt = stringOrNil(timeString(r.Begin))
+		}
+		if !r.End.IsZero() {
+			d.EndAt = stringOrNil(timeString(r.End))
+		}
+		for _, rec := range r.Records {
+			d.Records = append(d.Records, DMARCReportRecordDTO{
+				SourceIP: rec.SourceIP, Count: rec.Count, Disposition: rec.Disposition, DKIM: rec.DKIM, SPF: rec.SPF,
+				HeaderFrom: rec.HeaderFrom, EnvelopeFrom: rec.EnvelopeFrom,
+				DKIMResults: toDMARCAuthResultDTOs(rec.DKIMResults), SPFResults: toDMARCAuthResultDTOs(rec.SPFResults),
+			})
+		}
+		dto.DMARC = d
+	}
+	return dto
 }

@@ -645,6 +645,86 @@ export interface MessageDetailResponse {
     text_sections: string[];
     /** The parsed-message JSON (message_id, subject, from, to, date, delivery_status, ...). */
     headers: Record<string, unknown>;
+    /** Every MIME entity and the machine-readable parts decoded field by field. */
+    parts?: MessagePartsDTO;
+}
+
+/** What the parser read a MIME entity as. */
+export type MessagePartRole =
+    | 'multipart'
+    | 'text'
+    | 'html'
+    | 'delivery_status'
+    | 'original_message'
+    | 'original_headers'
+    | 'dmarc_report'
+    | 'other';
+
+/** One MIME entity in tree order. */
+export interface MessagePartDTO {
+    /** 0 for the message itself, +1 per multipart or embedded message. */
+    depth: number;
+    /** An entity of the embedded original message. */
+    in_original: boolean;
+    content_type: string;
+    charset: string;
+    disposition: string;
+    filename: string;
+    /** Decoded length of a leaf body in bytes (0 for a container). */
+    size: number;
+    role: MessagePartRole;
+    /** The text / HTML section the part became (1-based; 0 for other roles). */
+    section: number;
+    /** The body does not read as text. */
+    binary: boolean;
+    /** Content of a leaf that reads as text (not set for the text / HTML sections). */
+    text: string;
+    /** The decompressed document of a zip / gzip DMARC report. */
+    extracted: string;
+}
+
+/** One "Name: value" field as written in the message. */
+export interface HeaderFieldDTO {
+    name: string;
+    value: string;
+}
+
+export interface DMARCAuthResultDTO {
+    domain: string;
+    result: string;
+    /** DKIM selector or SPF scope. */
+    scope: string;
+}
+
+export interface DMARCReportRecordDTO {
+    source_ip: string;
+    count: number;
+    disposition: string;
+    dkim: string;
+    spf: string;
+    header_from: string;
+    envelope_from: string;
+    dkim_results: DMARCAuthResultDTO[];
+    spf_results: DMARCAuthResultDTO[];
+}
+
+export interface DMARCReportDTO {
+    org_name: string;
+    report_id: string;
+    begin_at: string | null;
+    end_at: string | null;
+    domain: string;
+    policy: string;
+    records: DMARCReportRecordDTO[];
+}
+
+export interface MessagePartsDTO {
+    parts: MessagePartDTO[];
+    /** The delivery-status part: per-message fields and one list per recipient block. */
+    delivery_status: { message: HeaderFieldDTO[]; recipients: HeaderFieldDTO[][] } | null;
+    /** The header block of the returned original and the media type it came from. */
+    original: { source: string; headers: HeaderFieldDTO[] } | null;
+    dmarc: DMARCReportDTO | null;
 }
 
 /** POST /web/login: remember asks for a long-lived session (the server decides the cookie lifetime). */

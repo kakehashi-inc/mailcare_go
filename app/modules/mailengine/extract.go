@@ -209,7 +209,11 @@ func (f *fields) fromBlock(r DeliveryStatusRecipient) {
 	f.action = r.Action
 	f.fill("addr", blockRecipient(r))
 	f.fill("status", r.Status)
-	f.fill("diag", stripTypePrefix(r.DiagnosticCode))
+	// "X-Unix; 77" is only the exit code of a local delivery program; the
+	// reason it printed is in the body text (sendmail_mailer_error).
+	if diag := stripTypePrefix(r.DiagnosticCode); !exitCodeOnlyRe.MatchString(diag) {
+		f.fill("diag", diag)
+	}
 	host, ip := splitMTA(r.RemoteMTA)
 	f.fill("host", host)
 	f.fill("ip", ip)
@@ -250,6 +254,12 @@ const (
 	reHost   = `(?P<host>[A-Za-z0-9][A-Za-z0-9.\-]*[A-Za-z0-9])`
 	reReply  = `(?P<diag>(?P<code>[245][0-9]{2})[ \-](?:(?P<status>[245]\.[0-9]{1,3}\.[0-9]{1,3})\s*)?[^\n]*)`
 	reStatus = `(?P<status>[245]\.[0-9]{1,3}\.[0-9]{1,3})`
+	// sendmailExitWording is the text sendmail puts on the exit codes of a
+	// local delivery program (sysexits.h). "User unknown" and "Host unknown"
+	// are left out: sendmail also writes them for remote SMTP replies.
+	sendmailExitWording = `(?:Insufficient permission|Service unavailable|Can't create output|Cannot open input|` +
+		`Internal error|Operating system error|System file missing|I/O error|Local configuration error|` +
+		`Remote protocol error|Data format error|Bad usage|unknown mailer error [0-9]+)`
 )
 
 // bodyRules are evaluated in order; each fills only the still-empty fields, so
@@ -271,6 +281,10 @@ var bodyRules = []bodyRule{
 	{"qmail_remote", regexp.MustCompile(`(?s)<` + reAddr + `>:\s*\n(?:` + reIP + ` does not like recipient\.\s*\n)?Remote host said:\s*` + reReply)},
 	// qmail local: "<addr>:\nSorry, no mailbox here by that name. (#5.1.1)"
 	{"qmail_local", regexp.MustCompile(`(?s)<` + reAddr + `>:\s*\n(?P<diag>[^\n]*?\(#` + reStatus + `\)[^\n]*)`)},
+	// Sendmail local delivery program: "----- Transcript of session follows -----\nmaildrop: maildir over quota.\n550 5.0.0 <addr>... Insufficient permission"
+	// (the line the program printed last is the reason; the reply line is only
+	// the fixed wording sendmail gives its exit code, here 77 = EX_NOPERM)
+	{"sendmail_mailer_error", regexp.MustCompile(`(?m)^[ \t]*(?P<diag>[^\s\-<>.][^\n]*)\n[ \t]*(?P<code>[45][0-9]{2})[ \-](?:` + reStatus + `\s+)?(?:<[^>\n]*>\.\.\.\s*)?` + sendmailExitWording + `[ \t]*$`)},
 	// Sendmail: "----- The following addresses had permanent fatal errors -----\n<addr>\n    (reason: 550 5.1.1 ...)"
 	{"sendmail_list", regexp.MustCompile(`(?s)The following addresses had (?:permanent fatal|transient non-fatal) errors\s*-+\s*<?` + reAddr + `>?(?:\s*\(expanded from:[^)]*\))?(?:\s*\(reason:\s*(?P<diag>[^)\n]*)\))?`)},
 	// Sendmail transcript: "while talking to mx.example.com.:" ... "<<< 550 5.1.1 ..."
@@ -309,6 +323,7 @@ var (
 	codeInTextRe      = regexp.MustCompile(`(?:^|[^0-9.])(?P<code>[245][0-9]{2})(?:[^0-9.]|$)`)
 	inReplyToRe       = regexp.MustCompile(`\s*\(in reply to [^)]*\)\s*$`)
 	failedRecipientRe = regexp.MustCompile(reAddr)
+	exitCodeOnlyRe    = regexp.MustCompile(`^[0-9]+$`)
 )
 
 // fromBody applies the rule table to the body text and the X-Failed-Recipients

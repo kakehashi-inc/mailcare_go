@@ -1,0 +1,58 @@
+Return-Path: <MAILER-DAEMON>
+Received: from localhost (localhost)
+	by www1.hosting.example.ne.jp (8.18.1/8.18.1) id 5880ABCD012399;
+	Mon, 8 Sep 2025 11:00:00 +0900 (JST)
+Date: Mon, 8 Sep 2025 11:00:00 +0900 (JST)
+From: Mail Delivery Subsystem <MAILER-DAEMON@www1.hosting.example.ne.jp>
+Message-Id: <202509080200.5880ABCD012399@www1.hosting.example.ne.jp>
+To: <newsletter@example.jp>
+MIME-Version: 1.0
+Content-Type: multipart/report; report-type=delivery-status;
+	boundary="5880ABCD012399.1757296800/www1.hosting.example.ne.jp"
+Subject: Returned mail: see transcript for details
+Auto-Submitted: auto-generated (failure)
+
+This is a MIME-encapsulated message
+
+--5880ABCD012399.1757296800/www1.hosting.example.ne.jp
+
+The original message was received at Mon, 8 Sep 2025 10:59:59 +0900 (JST)
+from localhost [127.0.0.1]
+
+   ----- The following addresses had permanent fatal errors -----
+<shichiro@customer.example.com>
+    (reason: Insufficient permission)
+
+   ----- Transcript of session follows -----
+maildrop: maildir over quota.
+550 5.0.0 <shichiro@customer.example.com>... Insufficient permission
+
+--5880ABCD012399.1757296800/www1.hosting.example.ne.jp
+Content-Type: message/delivery-status
+
+Reporting-MTA: dns; www1.hosting.example.ne.jp
+Received-From-MTA: DNS; app01.example.jp
+Arrival-Date: Mon, 8 Sep 2025 10:59:59 +0900 (JST)
+
+Original-Recipient: rfc822; shichiro@customer.example.com
+Final-Recipient: RFC822; shichiro@customer.example.com
+X-Actual-Recipient: X-Unix; |/usr/local/bin/maildrop
+Action: failed
+Status: 5.3.0
+Diagnostic-Code: X-Unix; 77
+Last-Attempt-Date: Mon, 8 Sep 2025 11:00:00 +0900 (JST)
+
+--5880ABCD012399.1757296800/www1.hosting.example.ne.jp
+Content-Type: text/rfc822-headers
+
+Return-Path: <newsletter@example.jp>
+Received: from app01.example.jp (app01.example.jp [192.0.2.20])
+	by www1.hosting.example.ne.jp (8.18.1/8.18.1) with ESMTP id 5880ABCD012398
+	for <shichiro@customer.example.com>; Mon, 8 Sep 2025 10:59:59 +0900 (JST)
+From: Newsletter <newsletter@example.jp>
+To: shichiro@customer.example.com
+Subject: Campus event
+Date: Mon, 8 Sep 2025 10:59:50 +0900
+Message-ID: <campus-0010@example.jp>
+
+--5880ABCD012399.1757296800/www1.hosting.example.ne.jp--

@@ -592,6 +592,16 @@
             "open": "Unresolved",
             "issues": "Delays and failures",
             "all": "All"
+        },
+        "partRole": {
+            "multipart": "Multipart",
+            "text": "Body text",
+            "html": "Body HTML",
+            "delivery_status": "Delivery status (DSN)",
+            "original_message": "Original message",
+            "original_headers": "Headers of the original message",
+            "dmarc_report": "DMARC report",
+            "other": "Other"
         }
     },
     "field": {
@@ -946,14 +956,55 @@
             "tabHeaders": "Headers",
             "tabTextN": "Text {{index}}",
             "tabHtmlN": "HTML {{index}}",
+            "tabDeliveryStatus": "Delivery status (DSN)",
+            "tabOriginal": "Original message",
+            "tabDmarc": "DMARC report",
+            "tabStructure": "Structure",
             "noBody": "This message has no body.",
-            "noBodyHint": "Both the text and HTML bodies are empty. The headers and the original message download are still available.",
+            "noBodyHint": "Both the text and HTML bodies are empty. The headers and the other parts are shown in their tabs, and the MIME structure in the Structure tab.",
             "noHeaders": "No headers.",
             "htmlSandboxNote": "The HTML is shown with scripts and remote images disabled.",
             "extract": {
                 "title": "Extracted data",
                 "none": "Nothing extracted.",
                 "notTarget": "This message is not a target."
+            },
+            "parts": {
+                "inOriginal": "Original: {{name}}",
+                "raw": "Raw",
+                "rawExtracted": "Raw (extracted XML)",
+                "dsnMessage": "Fields of the notice",
+                "dsnRecipient": "Recipient {{index}}",
+                "noFields": "No fields could be read.",
+                "originalSource": "Taken from: {{source}}",
+                "originalPartsHint": "The body and attachments of the original message are shown in tabs of their own.",
+                "originalHeaders": "Headers of the original message",
+                "noParts": "The MIME structure could not be read.",
+                "contentType": "Type",
+                "filename": "File name",
+                "charset": "Charset",
+                "size": "Size",
+                "readAs": "Read as",
+                "display": "Display",
+                "ofOriginal": "(original message)",
+                "open": "Show",
+                "binary": "Binary (download the original message to see it)",
+                "blank": "Empty",
+                "dmarc": {
+                    "org": "Reporter",
+                    "reportId": "Report ID",
+                    "period": "Period",
+                    "domain": "Domain",
+                    "policy": "Policy",
+                    "records": "Records ({{count}})",
+                    "sourceIp": "Source IP",
+                    "count": "Messages",
+                    "disposition": "Disposition",
+                    "headerFrom": "Header From",
+                    "envelopeFrom": "Envelope From",
+                    "dkimAuth": "DKIM results",
+                    "spfAuth": "SPF results"
+                }
             }
         },
         "tools": {
