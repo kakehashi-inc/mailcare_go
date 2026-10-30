@@ -65,8 +65,11 @@ var categoryDefs = map[string]categoryDef{
 	categoryUserUnknown:     {false, responsibleRecipient, unitRecipientAddress, authorityNone},
 	categoryMailboxFull:     {false, responsibleRecipient, unitRecipientAddress, authorityNone},
 	categoryMailboxDisabled: {false, responsibleRecipient, unitRecipientAddress, authorityNone},
-	categoryDomainNotFound:  {false, responsibleDomain, unitRecipientDomain, authorityNone},
-	categoryDeliveryDelay:   {false, responsibleDomain, unitRecipientDomain, authorityNone},
+	// The recipient side refuses by its own limits or settings (receive rate,
+	// allowed senders, a gateway not set up for the domain).
+	categoryRecipientRestricted: {false, responsibleRecipient, unitRecipientAddress, authorityNone},
+	categoryDomainNotFound:      {false, responsibleDomain, unitRecipientDomain, authorityNone},
+	categoryDeliveryDelay:       {false, responsibleDomain, unitRecipientDomain, authorityNone},
 	// DNS lookup failures (4.4): the resolver of a sending server failed (the server that
 	// reported it is the unit), or the receiving side's DNS did.
 	categoryDNSResolverFailure: {true, responsibleSender, unitReportingMTA, authorityNone},
@@ -134,6 +137,13 @@ var categoryRules = []categoryRule{
 	{"status_mailbox_disabled", categoryMailboxDisabled, func(f *categoryFacts) bool {
 		return statusIn(f.status, "5.2.1")
 	}},
+	// Microsoft 365 / Exchange: the recipient's hourly receive limit
+	// (5.2.121 / 5.2.122) and the delivery restrictions of a mailbox or
+	// group (allowed senders 5.7.124 / 5.7.129, authenticated senders only
+	// 5.7.133-5.7.136).
+	{"status_recipient_restricted", categoryRecipientRestricted, func(f *categoryFacts) bool {
+		return statusIn(f.status, "5.2.121", "5.2.122", "5.7.124", "5.7.129", "5.7.133", "5.7.134", "5.7.135", "5.7.136")
+	}},
 
 	// --- 1'. DNS lookup failures (4.4) ---
 	// Verified: a name that does not exist is an unknown domain when it is
@@ -175,11 +185,24 @@ var categoryRules = []categoryRule{
 	}},
 
 	// --- 2. actionable categories ---
+	// A limit or setting of the recipient side worded as such ("receiving
+	// mail at a rate", "deferred due to excessive volume") goes first:
+	// rate_limited would take the "try again later" these notices carry, and
+	// auth_failure the "not authenticated" of a delivery restriction.
+	{"recipient_restricted", categoryRecipientRestricted, func(f *categoryFacts) bool {
+		return recipientRestrictedRe.MatchString(f.text)
+	}},
 	{"ip_blocked", categoryIPBlocked, func(f *categoryFacts) bool {
 		if f.senderRejection() {
 			return false // "sender address rejected" texts belong to sender_blocked
 		}
-		if f.blacklist != "" || ipBlockedRe.MatchString(f.text) {
+		if ipBlockedRe.MatchString(f.text) {
+			return true
+		}
+		// A provider name alone (a gateway such as Mimecast or Proofpoint
+		// links its help pages in every notice) does not make a block of a
+		// notice that names a recipient-side problem.
+		if f.blacklist != "" && !f.recipientWording() {
 			return true
 		}
 		// A policy status (x.7.0 / x.7.1) that quotes the sending IP and speaks of
@@ -219,13 +242,16 @@ var categoryRules = []categoryRule{
 		if serverConfigRe.MatchString(f.text) {
 			return true
 		}
-		// 5.5.x / 5.6.x are also put on recipient-side failures by some receiving
-		// servers ("550 5.5.0 mailbox unavailable" from Outlook); the
-		// recipient-side wording then decides. 5.3.0 ("other or undefined mail
-		// system status") is not a status of the sending side at all: sendmail
-		// gives it when the delivery program of the receiving host fails, so
-		// only the wording can tell.
-		return statusClass(f.status, "5.5.", "5.6.") && !f.recipientWording()
+		// A status code alone does not tell a sending-side fault for 5.5.x
+		// ("protocol status"): receiving servers put it on recipient-side
+		// failures ("550 5.5.0 mailbox unavailable" from Outlook, "550 5.5.1
+		// Recipient rejected" for an unknown mailbox from Vade), so only the
+		// wording above decides. Neither does 5.3.0 ("other or undefined mail
+		// system status"), which sendmail gives when the delivery program of
+		// the receiving host fails. 5.6.x (media errors: conversion, bare line
+		// feeds) is about the message as sent, unless the wording names the
+		// recipient mailbox.
+		return statusClass(f.status, "5.6.") && !f.recipientWording()
 	}},
 	// A delay notice whose reason is none of the sending-side problems
 	// above is a plain delay, whatever its wording says about the recipient.
@@ -322,6 +348,20 @@ var (
 		`relay`, `\btls\b`, `starttls`, `encryption required`, `(?:helo|ehlo) command rejected`, `need fully-qualified`,
 		`command (?:rejected|not recognized|unrecognized|not implemented)`, `syntax error`, `protocol error`, `bad sequence`,
 		`invalid command`, `certificate`, `cipher`, `handshake`, `not accepting mail`, `pipelining`,
+		`need (?:mail|rcpt|helo|ehlo)\b`,
+	}, "|"))
+
+	// recipient_restricted: the recipient side refuses by its own receive
+	// limits (Gmail, Outlook.com / Microsoft 365, iCloud, Comcast) or
+	// delivery settings (Exchange delivery restrictions, a Mimecast gateway
+	// not set up for the recipient domain).
+	recipientRestrictedRe = regexp.MustCompile(strings.Join([]string{
+		`receiving mail at a rate`, `receiving (?:e-?mails?|messages?|mail) too fast`, `recipient has exceeded`,
+		`messages they can receive`, `incoming rate limit`, `limit for messages addressed to`,
+		`messages to \S+ deferred due to excessive volume`, `too many recent messages`,
+		`delivery restriction check failed`, `sendernotauthenticatedfor`, `restrictedtorecipientspermission`,
+		`not (?:authorized|allowed|permitted) to send to (?:this|the) (?:recipient|group|mailbox|distribution list|address)`,
+		`open relay not allowed`,
 	}, "|"))
 
 	// user_unknown / mailbox_full / mailbox_disabled / domain_not_found /
@@ -331,12 +371,13 @@ var (
 		`recipnotfound`, `does not exist`, `doesn't exist`, `invalid recipient`, `recipient address rejected`,
 		`unknown recipient`, `no mailbox here`, `mailbox not found`, `address not found`, `not our customer`,
 		`user not found`, `invalid mailbox`, `mailbox unavailable`, `unknown address`, `bad destination mailbox`,
-		`invalid address`, `address unknown`, `no valid recipients`,
+		`invalid address`, `address unknown`, `no valid recipients`, `recipient rejected`,
+		`(?:user|recipient|mailbox|address) (?:is )?not known`,
 	}, "|"))
 	mailboxFullRe = regexp.MustCompile(strings.Join([]string{
 		`over quota`, `quota exceeded`, `exceeded[^\n]{0,20}quota`, `out of storage`, `mailbox (?:is )?full`,
 		`storage limit`, `insufficient (?:system )?storage`, `no space`, `disk full`, `mailbox size limit`,
-		`mailbox exceeds`, `overquota`,
+		`mailbox exceeds`, `overquota`, `folder (?:is )?full`,
 	}, "|"))
 	mailboxDisabledRe = regexp.MustCompile(strings.Join([]string{
 		`disabled`, `inactive`, `suspended`, `deactivated`, `not accepting messages`,
@@ -442,7 +483,7 @@ func CategorizeWith(b *models.Bounce, kind string, v DNSVerdict) Category {
 func newCategoryFacts(b *models.Bounce, kind string) *categoryFacts {
 	f := &categoryFacts{
 		kind:   kind,
-		status: strings.TrimSpace(b.StatusCode),
+		status: effectiveStatus(strings.TrimSpace(b.StatusCode), b.Diagnostic),
 		text:   strings.ToLower(b.Diagnostic),
 		bounce: b,
 	}
@@ -536,6 +577,24 @@ func (f *categoryFacts) authority(kind authorityKind) string {
 }
 
 // statusIn reports whether status is one of the given codes.
+// effectiveStatus is the status code the rules judge: the one of the
+// delivery-status part (or the notice), unless it is only the generic x.0.0
+// (or missing) while the diagnostic quotes a more specific one from the
+// receiving server ("550 #5.1.0 Address rejected", "554 5.2.122 ..." under
+// Status: 5.0.0), which then counts. The bounce row keeps the status as the
+// notice reported it.
+func effectiveStatus(status, diagnostic string) string {
+	if status != "" && !strings.HasSuffix(status, ".0.0") {
+		return status
+	}
+	for _, m := range statusInTextRe.FindAllStringSubmatch(diagnostic, -1) {
+		if s := m[1]; !strings.HasSuffix(s, ".0.0") && (status == "" || s[0] == status[0]) {
+			return s
+		}
+	}
+	return status
+}
+
 func statusIn(status string, codes ...string) bool {
 	for _, c := range codes {
 		if status == c {

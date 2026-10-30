@@ -176,8 +176,10 @@ const (
 	categoryUserUnknown     = "user_unknown"
 	categoryMailboxFull     = "mailbox_full"
 	categoryMailboxDisabled = "mailbox_disabled"
-	categoryDomainNotFound  = "domain_not_found"
-	categoryDeliveryDelay   = "delivery_delay"
+	// The recipient side refuses by its own limits or settings.
+	categoryRecipientRestricted = "recipient_restricted"
+	categoryDomainNotFound      = "domain_not_found"
+	categoryDeliveryDelay       = "delivery_delay"
 	// DNS lookup failures verified by looking the name up again (design
 	// document "mail classification" 4.4): the resolver of a sending server (actionable) or
 	// the receiving side's / a third party's DNS (recipient-side).

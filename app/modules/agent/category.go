@@ -16,8 +16,10 @@ const (
 	CategoryUserUnknown     = "user_unknown"
 	CategoryMailboxFull     = "mailbox_full"
 	CategoryMailboxDisabled = "mailbox_disabled"
-	CategoryDomainNotFound  = "domain_not_found"
-	CategoryDeliveryDelay   = "delivery_delay"
+	// The recipient side refuses by its own receive limits or delivery settings.
+	CategoryRecipientRestricted = "recipient_restricted"
+	CategoryDomainNotFound      = "domain_not_found"
+	CategoryDeliveryDelay       = "delivery_delay"
 	// DNS lookup failures whose name MailCare looked up again and found to
 	// exist: the resolver of the sending side's mail server, or the receiving side's / a third party's DNS.
 	CategoryDNSResolverFailure = "dns_resolver_failure"
@@ -146,6 +148,12 @@ var CategoryGlossary = map[string]CategoryInfo{
 		Description: "The recipient mailbox is disabled, inactive or suspended.",
 		Unit:        "the recipient address whose mailbox is disabled",
 		Guidance:    "tell the recipient address owner that the mailbox is disabled and the address should be removed or replaced; nothing on the sending side's mail server needs to change",
+		Actionable:  false,
+	},
+	CategoryRecipientRestricted: {
+		Description: "The recipient side refuses the mail because of a limit or setting there: the recipient mailbox receives more mail than its provider allows in a period (Gmail \"receiving mail at a rate\", Microsoft 365 5.2.122, iCloud \"excessive volume\"), a mailbox or group accepts only some senders (Exchange delivery restrictions, 5.7.124 / 5.7.129 / 5.7.133-5.7.136), or the recipient domain's mail gateway is not set up to accept for it.",
+		Unit:        "the recipient address whose side refuses",
+		Guidance:    "say which limit or setting of the recipient side the notices show and that the sending side's mail server is not at fault; for a receive limit, say that a later retry is delivered once the recipient receives less and that sending many messages to the same address at once should be spread out; for a delivery restriction or gateway setting, tell the recipient (or the recipient domain administrator) to allow the sender",
 		Actionable:  false,
 	},
 	CategoryDomainNotFound: {

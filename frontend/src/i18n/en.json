@@ -548,6 +548,10 @@
                 "label": "Recipient address disabled",
                 "description": "The recipient address is disabled or suspended. Remove the address from the recipient list or ask the recipient for another address."
             },
+            "recipient_restricted": {
+                "label": "Recipient-side restriction",
+                "description": "The recipient mailbox or organization refuses the mail by its own limits (how many messages it may receive) or settings (which senders or routes it accepts). It is a matter of the recipient side, and no change on the sending mail server solves it. A receive limit clears with a later retry; if it persists, check with the recipient."
+            },
             "domain_not_found": {
                 "label": "Recipient domain not found",
                 "description": "No DNS (MX) record was found for the recipient domain. Check the spelling; if the spelling is correct, wait for the DNS of the recipient side to recover."

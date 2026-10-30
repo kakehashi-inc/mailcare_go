@@ -45,7 +45,7 @@ var categoryTones = map[string]tone{
 	"sender_blocked": toneDanger, "content_rejected": toneWarning, "message_too_large": toneWarning,
 	"server_config": toneDanger, "unknown_failure": toneWarning, "dmarc_spf_missing": toneDanger,
 	"dmarc_dkim_failed": toneWarning, "dmarc_not_authenticated": toneWarning, "user_unknown": toneNeutral,
-	"mailbox_full": toneNeutral, "mailbox_disabled": toneNeutral, "domain_not_found": toneNeutral,
+	"mailbox_full": toneNeutral, "mailbox_disabled": toneNeutral, "recipient_restricted": toneNeutral, "domain_not_found": toneNeutral,
 	"delivery_delay": toneInfo, "dns_resolver_failure": toneDanger, "dns_failure_external": toneInfo,
 	"dns_lookup_failure": toneWarning,
 }

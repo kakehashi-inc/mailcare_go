@@ -83,6 +83,7 @@ export const BOUNCE_CATEGORIES = [
     'user_unknown',
     'mailbox_full',
     'mailbox_disabled',
+    'recipient_restricted',
     'domain_not_found',
     'dns_failure_external',
     'delivery_delay',

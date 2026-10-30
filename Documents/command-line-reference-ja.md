@@ -565,7 +565,7 @@ mailcare groups [list] ADDRESS [--state open|resolved|ignored] [--recheck] [--sc
   分析結果のもの）、TITLE。
 - カテゴリ: `ip_blocked`、`rate_limited`、`sender_blocked`、`auth_failure`、`content_rejected`、`message_too_large`、
   `server_config`、`dns_resolver_failure`、`unknown_failure`、`dmarc_spf_missing`、`dmarc_dkim_failed`、
-  `dmarc_not_authenticated`、`user_unknown`、`mailbox_full`、`mailbox_disabled`、`domain_not_found`、
+  `dmarc_not_authenticated`、`user_unknown`、`mailbox_full`、`mailbox_disabled`、`recipient_restricted`、`domain_not_found`、
   `dns_failure_external`、`delivery_delay`。
 
 ### 8.2 groups ADDRESS KEY

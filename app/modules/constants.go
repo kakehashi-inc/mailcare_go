@@ -193,12 +193,13 @@ const (
 	CategoryDNSLookupFailure   = "dns_lookup_failure"   // unit: recipient domain (a temporary DNS lookup failure not verified yet)
 	CategoryUnknownFailure     = "unknown_failure"      // unit: recipient domain, authority: status code + diagnostic template
 	// Not actionable by the mail administrator (recipient side; excluded from Alerts by default).
-	CategoryUserUnknown        = "user_unknown"         // unit: recipient address
-	CategoryMailboxFull        = "mailbox_full"         // unit: recipient address
-	CategoryMailboxDisabled    = "mailbox_disabled"     // unit: recipient address
-	CategoryDomainNotFound     = "domain_not_found"     // unit: recipient domain
-	CategoryDNSFailureExternal = "dns_failure_external" // unit: recipient domain (its DNS or a third party's resolver failed)
-	CategoryDeliveryDelay      = "delivery_delay"       // unit: recipient domain
+	CategoryUserUnknown         = "user_unknown"         // unit: recipient address
+	CategoryMailboxFull         = "mailbox_full"         // unit: recipient address
+	CategoryMailboxDisabled     = "mailbox_disabled"     // unit: recipient address
+	CategoryRecipientRestricted = "recipient_restricted" // unit: recipient address (its receive limits or delivery settings refuse)
+	CategoryDomainNotFound      = "domain_not_found"     // unit: recipient domain
+	CategoryDNSFailureExternal  = "dns_failure_external" // unit: recipient domain (its DNS or a third party's resolver failed)
+	CategoryDeliveryDelay       = "delivery_delay"       // unit: recipient domain
 	// DMARC (records of aggregate reports that failed DMARC; actionable, unit: the domain of the record).
 	CategoryDMARCSPFMissing       = "dmarc_spf_missing"
 	CategoryDMARCDKIMFailed       = "dmarc_dkim_failed"
@@ -211,7 +212,8 @@ func KnownCategories() []string {
 		CategoryIPBlocked, CategoryRateLimited, CategorySenderBlocked, CategoryAuthFailure, CategoryContentRejected,
 		CategoryMessageTooLarge, CategoryServerConfig, CategoryDNSResolverFailure, CategoryDNSLookupFailure, CategoryUnknownFailure,
 		CategoryDMARCSPFMissing, CategoryDMARCDKIMFailed, CategoryDMARCNotAuthenticated,
-		CategoryUserUnknown, CategoryMailboxFull, CategoryMailboxDisabled, CategoryDomainNotFound, CategoryDNSFailureExternal,
+		CategoryUserUnknown, CategoryMailboxFull, CategoryMailboxDisabled, CategoryRecipientRestricted, CategoryDomainNotFound,
+		CategoryDNSFailureExternal,
 		CategoryDeliveryDelay,
 	}
 }

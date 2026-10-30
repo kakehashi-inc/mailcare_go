@@ -57,6 +57,7 @@ var defaultRecheckDays = map[string]int{
 	categoryUserUnknown:           7,
 	categoryMailboxFull:           7,
 	categoryMailboxDisabled:       7,
+	categoryRecipientRestricted:   7,
 	categoryDomainNotFound:        7,
 	categoryDeliveryDelay:         7,
 	categoryDNSFailureExternal:    7,

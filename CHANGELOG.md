@@ -9,15 +9,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [0.3.3] - 2026-10-30
 
-### Fixed
-
-- A bounce that reports a full or nonexistent recipient mailbox is no longer shown as a sending server configuration problem when the receiving server uses a generic status code (such as "mailbox unavailable" from Outlook). Status 5.3.0 alone is no longer taken as a sending-side problem.
-- When a receiving server's delivery program fails (for example maildrop reporting "maildir over quota" on a Sendmail server), the reason it reported is shown as the diagnostic instead of its exit code, and the bounce is classified by that reason.
-- Run "Reclassify" once to apply these changes to mail already received.
-
 ### Added
 
 - The message details show every part of a mail that can be read as text, not only the headers and the body: the delivery status report of a bounce field by field (exactly as the notice wrote it), the headers of the returned original message, a DMARC aggregate report as a table along with its XML, and any text attachment. A new "Structure" tab lists every MIME part with its type, file name, charset and size.
+
+### Fixed
+
+- Status codes 5.5.x and 5.3.0 alone are no longer taken as a sending server configuration problem: receiving servers also use them for recipient-side failures. A bounce such as "mailbox unavailable" from Outlook or "Recipient rejected" from Vade (Earthlink and others) is now filed as a nonexistent recipient.
+- Receive limits and delivery settings of the recipient side are shown as the new recipient-side category "Recipient-side restriction" instead of a sending-side problem: a recipient receiving too much mail (Gmail "receiving mail at a rate", Microsoft 365 5.2.122, iCloud "excessive volume", Comcast "too many recent messages" and similar), Exchange mailboxes and groups that accept only some senders (5.7.124, 5.7.129, 5.7.133 to 5.7.136), and a Mimecast gateway not set up for the recipient domain ("Open Relay Not Allowed").
+- More recipient-side notices are recognized: "Invalid Recipient" from Mimecast is no longer taken as a blocked IP, and "User not known", "#5.1.0 Address rejected" and Exchange "Folder full" are filed as a nonexistent recipient or a full mailbox instead of an unknown failure.
+- When a receiving server's delivery program fails (for example maildrop reporting "maildir over quota" on a Sendmail server), the reason it reported is shown as the diagnostic instead of its exit code, and the bounce is classified by that reason.
+- Run "Reclassify" once to apply these changes to mail already received.
 
 ## [0.3.2] - 2026-10-22
 
