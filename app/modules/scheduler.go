@@ -3,7 +3,8 @@ package modules
 import (
 	"context"
 	"database/sql"
-	"log"
+	"fmt"
+	"log/slog"
 	"strconv"
 	"strings"
 	"sync"
@@ -116,7 +117,7 @@ func (s *Scheduler) Tick() {
 	s.queueProbe(last, now)
 	settings, err := ResolveNotificationSettings(s.db, nil)
 	if err != nil {
-		log.Printf("scheduler: failed to read the notification settings: %v", err)
+		slog.Error(fmt.Sprintf("scheduler: failed to read the notification settings: %v", err))
 		return
 	}
 	if due := NotifyDue(last, now, settings, s.notifyFired); len(due) > 0 {
@@ -135,7 +136,7 @@ func (s *Scheduler) Tick() {
 func (s *Scheduler) hasEnabledMailbox() bool {
 	mailboxes, err := models.ListMailboxes(s.db)
 	if err != nil {
-		log.Printf("scheduler: failed to list the mailboxes: %v", err)
+		slog.Error(fmt.Sprintf("scheduler: failed to list the mailboxes: %v", err))
 		return false
 	}
 	for _, mb := range mailboxes {
@@ -155,7 +156,7 @@ func (s *Scheduler) notifyReachesSomeone(settings *NotificationSettings) bool {
 	}
 	_, addresses, err := NotificationRecipients(s.db, settings)
 	if err != nil {
-		log.Printf("scheduler: failed to read the notification recipients: %v", err)
+		slog.Error(fmt.Sprintf("scheduler: failed to read the notification recipients: %v", err))
 		return false
 	}
 	return len(addresses) > 0
@@ -177,7 +178,7 @@ func (s *Scheduler) queueAnalysisAfterLimit(now time.Time) {
 		}
 	}
 	if err := SetAgentLimitedUntil(s.db, time.Time{}); err != nil {
-		log.Printf("scheduler: failed to clear the usage limit record: %v", err)
+		slog.Warn(fmt.Sprintf("scheduler: failed to clear the usage limit record: %v", err))
 	}
 }
 
@@ -185,7 +186,7 @@ func (s *Scheduler) queueAnalysisAfterLimit(now time.Time) {
 func (s *Scheduler) hasMailbox() bool {
 	mailboxes, err := models.ListMailboxes(s.db)
 	if err != nil {
-		log.Printf("scheduler: failed to list the mailboxes: %v", err)
+		slog.Error(fmt.Sprintf("scheduler: failed to list the mailboxes: %v", err))
 		return false
 	}
 	return len(mailboxes) > 0
@@ -204,7 +205,7 @@ func (s *Scheduler) hasMailbox() bool {
 func (s *Scheduler) queueProbe(last, now time.Time) {
 	ps, err := ResolveProbeSettings(s.db, nil)
 	if err != nil {
-		log.Printf("scheduler: failed to read the probe settings: %v", err)
+		slog.Error(fmt.Sprintf("scheduler: failed to read the probe settings: %v", err))
 		return
 	}
 	if !ps.Enabled || !ps.Configured() {
@@ -213,7 +214,7 @@ func (s *Scheduler) queueProbe(last, now time.Time) {
 	if due, ok := ProbeSendDue(last, now, ps.SendTimes, s.probeFired); ok {
 		s.probeFired[due.time] = due.minute
 		if n, err := ProbeParticipantCount(s.db); err != nil {
-			log.Printf("scheduler: failed to list the mailboxes: %v", err)
+			slog.Error(fmt.Sprintf("scheduler: failed to list the mailboxes: %v", err))
 		} else if n > 0 {
 			s.enqueueTarget(JobKindProbeSend, due.minute)
 			return
@@ -233,10 +234,10 @@ func (s *Scheduler) queueProbe(last, now time.Time) {
 		open, err := models.CountOpenProbeMails(s.db)
 		switch {
 		case err != nil:
-			log.Printf("scheduler: failed to count the open probe mails: %v", err)
+			slog.Warn(fmt.Sprintf("scheduler: failed to count the open probe mails: %v", err))
 		case open == 0:
 			if err := ClearProbeCheck(s.db); err != nil {
-				log.Printf("scheduler: failed to clear the arrival check: %v", err)
+				slog.Warn(fmt.Sprintf("scheduler: failed to clear the arrival check: %v", err))
 			}
 		default:
 			s.enqueue(JobKindProbeCheck)
@@ -257,7 +258,7 @@ func (s *Scheduler) queueCleanupIfDue(now time.Time) {
 	}
 	s.cleanupFired = date
 	if err := withSettingsLock(func() error { return models.SetSetting(s.db, SettingCleanupLastRunDate, date) }); err != nil {
-		log.Printf("scheduler: failed to record the cleanup date: %v", err)
+		slog.Error(fmt.Sprintf("scheduler: failed to record the cleanup date: %v", err))
 	}
 }
 
@@ -273,12 +274,12 @@ func (s *Scheduler) enqueueTarget(kind, target string) bool {
 	job, created, err := s.jm.Enqueue(kind, 0, target, RequestedByScheduler)
 	switch {
 	case err != nil:
-		log.Printf("scheduler: failed to queue the %s job: %v", kind, err)
+		slog.Error(fmt.Sprintf("scheduler: failed to queue the %s job: %v", kind, err))
 		return false
 	case created:
-		log.Printf("scheduler: queued %s job #%d", kind, job.ID)
+		slog.Info(fmt.Sprintf("scheduler: queued %s job #%d", kind, job.ID))
 	default:
-		log.Printf("scheduler: %s job #%d is already %s", kind, job.ID, job.Status)
+		slog.Info(fmt.Sprintf("scheduler: %s job #%d is already %s", kind, job.ID, job.Status))
 	}
 	return true
 }

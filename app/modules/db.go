@@ -6,7 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"log"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -49,7 +49,7 @@ func OpenDB(dbPath string) (*sql.DB, error) {
 		return nil, err
 	}
 	if err := RestrictDBFiles(dbPath); err != nil {
-		log.Printf("warning: could not restrict the permissions of %s: %v", dbPath, err)
+		slog.Warn(fmt.Sprintf("warning: could not restrict the permissions of %s: %v", dbPath, err))
 	}
 	return db, nil
 }
@@ -103,7 +103,7 @@ func runMigrations(db *sql.DB, dbPath string) error {
 	}
 	if LogMigrations {
 		for _, name := range applied {
-			log.Printf("applied migration %s", name)
+			slog.Info(fmt.Sprintf("applied migration %s", name))
 		}
 	}
 	return nil

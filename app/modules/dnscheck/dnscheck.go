@@ -65,7 +65,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"log"
+	"log/slog"
 	"net/netip"
 	"sort"
 	"strings"
@@ -503,7 +503,7 @@ func (c *Checker) stored(key checkKey, from, to time.Time, directOnly bool) (mai
 	row, err := models.FindDNSCheck(c.db, key.name, verifyKind, from, to, directOnly)
 	if err != nil {
 		if !errors.Is(err, sql.ErrNoRows) {
-			log.Printf("dns check: failed to read the stored outcome of %s: %v", key.name, err)
+			slog.Warn(fmt.Sprintf("dns check: failed to read the stored outcome of %s: %v", key.name, err))
 		}
 		return "", false
 	}
@@ -519,7 +519,7 @@ func (c *Checker) latest(key checkKey) (mailengine.DNSOutcome, bool) {
 	row, err := models.LatestDNSCheck(c.db, key.name, verifyKind)
 	if err != nil {
 		if !errors.Is(err, sql.ErrNoRows) {
-			log.Printf("dns check: failed to read the stored outcome of %s: %v", key.name, err)
+			slog.Warn(fmt.Sprintf("dns check: failed to read the stored outcome of %s: %v", key.name, err))
 		}
 		return "", false
 	}
@@ -559,7 +559,7 @@ func (c *Checker) store(key checkKey, outcome mailengine.DNSOutcome, detail stri
 	}
 	winner, inserted, err := models.InsertDNSCheckIfAbsent(c.db, row, from, end)
 	if err != nil {
-		log.Printf("dns check: failed to store the outcome of %s: %v", key.name, err)
+		slog.Error(fmt.Sprintf("dns check: failed to store the outcome of %s: %v", key.name, err))
 		return outcome, mailengine.DNSStatusVerified
 	}
 	if inserted {
@@ -1054,7 +1054,7 @@ func (c *Checker) storedReporter(name string) *models.SendingSourceLookup {
 	row, err := models.GetSendingSourceLookup(c.db, models.SendingSourceKindReporter, name)
 	if err != nil {
 		if !errors.Is(err, sql.ErrNoRows) {
-			log.Printf("dns check: failed to read the stored lookup of %s: %v", name, err)
+			slog.Warn(fmt.Sprintf("dns check: failed to read the stored lookup of %s: %v", name, err))
 		}
 		return nil
 	}
@@ -1075,7 +1075,7 @@ func (c *Checker) storeReporter(name string, addrs []netip.Addr) {
 	}
 	row := &models.SendingSourceLookup{Kind: models.SendingSourceKindReporter, Name: name, Addresses: values, FetchedAt: c.now()}
 	if _, err := models.ReplaceSendingSourceLookup(c.db, row, false); err != nil {
-		log.Printf("dns check: failed to store the lookup of %s: %v", name, err)
+		slog.Warn(fmt.Sprintf("dns check: failed to store the lookup of %s: %v", name, err))
 	}
 }
 

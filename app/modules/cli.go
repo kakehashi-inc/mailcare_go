@@ -33,10 +33,12 @@ const cliTimeFmt = "2006-01-02 15:04:05"
 
 // --- Output helpers ---
 
+// printJSON prints v as indented JSON to stdout. A value that cannot be
+// encoded is reported on stderr as a JSON error line ({"error": ...}).
 func printJSON(v interface{}) {
 	data, err := json.MarshalIndent(v, "", "  ")
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "Error: failed to marshal JSON: %v\n", err)
+		_, _ = os.Stderr.Write(jsonLine(errorLine{Error: "failed to marshal JSON: " + err.Error()}))
 		return
 	}
 	fmt.Println(string(data))

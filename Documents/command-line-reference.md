@@ -25,9 +25,19 @@ mailcare [--data-dir DIR] <command> [arguments] [options]
   yields a new, empty data directory instead of an error; the first line of `mailcare settings show` (`data_dir`) shows
   the directory in use.
 - Times are shown in local time. `--json` output gives times in RFC 3339 (UTC).
+- Results, progress, messages about what happens and prompts are printed to standard output; errors and warnings to
+  standard error.
 - Errors are printed to standard error as `Error: <message>`, and the command ends with an exit code of section 14.
   A mistake in the command line itself (unknown command, missing required option, value outside an option's list)
   prints the usage and ends with exit code 2.
+- Log lines (the server, and the jobs a command runs in its own process) have the form
+  `YYYY-MM-DD HH:MM:SS LEVEL message` in local time, LEVEL being `INFO`, `WARN` or `ERROR`. `INFO` lines go to
+  standard output, `WARN` and `ERROR` lines to standard error.
+- With `--json` (`user list`, `mailbox list` and `show`, `token create`, `list` and `show`, `groups`, `schedule show`,
+  `settings show`, `jobs`), standard output carries only the JSON result, and no `INFO` log line is printed. An error is
+  printed to standard error as one line `{"error":"<message>"}` (same exit code), and a `WARN` or `ERROR` log line as
+  one line `{"time":"YYYY-MM-DD HH:MM:SS","level":"WARN","message":"<message>"}`. A mistake in the command line itself
+  is reported as without `--json`.
 
 ### 1.2 Commands
 
@@ -74,10 +84,11 @@ directory:
 | `sync`, `cleanup` | Returns after queuing; waits only with `--wait` | Runs to the end |
 | `fetch`, `group`, `reindex`, `reclassify`, `analyze`, `notify`, `probe send`, `probe check` | Always waits | Runs to the end |
 
-- While waiting, the command prints the progress of each job and its outcome (`Job #N done: <result>`). It also
-  follows the jobs the job caused: the per-mailbox jobs of a command given no address, and the analysis queued after a
-  sync, a grouping, a rebuild of the index or a reclassification. Jobs queued meanwhile by the scheduler, the Web
-  screens or other commands are not followed.
+- While waiting, the command prints the progress of each job and its outcome (`Job #N done: <result>`). The outcome
+  of a canceled job (`Job #N was canceled`) and of a failed one (`Job #N error: <result>`, then `Error: <message>`)
+  goes to standard error. The command also follows the jobs the job caused: the per-mailbox jobs of a command given no
+  address, and the analysis queued after a sync, a grouping, a rebuild of the index or a reclassification. Jobs queued
+  meanwhile by the scheduler, the Web screens or other commands are not followed.
 - The analysis after those jobs is queued only while automatic analysis is on (`agent_enabled`) and the CLI of the AI
   agent is installed.
 - Ctrl+C while waiting for the server stops only the waiting; the jobs keep running on the server
@@ -147,6 +158,10 @@ Starts the server (Web screens, job workers and scheduler) in the foreground. Ct
 - When the listen address is a specific address (not `0.0.0.0`, `::`, `127.0.0.1`, `::1` or `localhost`), the server
   also listens on `127.0.0.1` at the same port for the commands of section 2. With `::1` the commands cannot reach the
   server, because they connect to `127.0.0.1`.
+- The server writes its log as in 1.1: the start (listen address, data directory, sync times, concurrent jobs, mail
+  retention), the updates applied to the database, the jobs the scheduler queues and the stop as `INFO` lines on
+  standard output; failed logins, settings that could not be read and other problems as `WARN` or `ERROR` lines on
+  standard error.
 - When the server creates the default API token, the log shows its value once. With no user yet, the log asks to
   create the first administrator on the Web setup screen or with `user create --role admin`.
 - To keep the server running, register it as an OS service ([README.md](../README.md) section 1.3).
@@ -331,8 +346,8 @@ Registers a mailbox, then tests the IMAP connection.
 - The fetch days never reach back beyond the mail retention (`mail_keep_days`).
 - The server retention counts from the date of a mail: target mail and junk mail older than that are deleted from the
   IMAP server by the daily cleanup. The deletion cannot be undone; use 0 for a mailbox whose mail must stay.
-- A failed connection test keeps the mailbox and prints a warning (exit code 0). Correct the settings with
-  `mailbox update` and check them with `mailbox test`.
+- A failed connection test keeps the mailbox and prints a warning with the cause on standard error (exit code 0).
+  Correct the settings with `mailbox update` and check them with `mailbox test`.
 
 ### 6.2 Send check options (mailbox add and mailbox update)
 

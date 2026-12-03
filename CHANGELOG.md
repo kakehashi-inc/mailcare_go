@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.3.4] - 2026-12-03
+
+### Changed
+
+- Log lines start with the date, time and level: `2026-12-03 10:15:30 INFO message`.
+- Errors and warnings are now written to standard error, so they stay visible on the screen when you redirect the normal output to a file.
+- With `--json`, commands print only JSON, also for errors and warnings.
+- An option of `jobs` or `groups` written before the subcommand, as in `jobs --json cancel 3`, is now an error instead of being ignored.
+- Update Go to version 1.27.4
+- Update dependencies
+
 ## [0.3.3] - 2026-10-30
 
 ### Added

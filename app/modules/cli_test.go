@@ -339,3 +339,58 @@ func TestApplySettingDefaultsAndWebListen(t *testing.T) {
 		}
 	}
 }
+
+// TestPrintJobOutcomeStreams: the outcome of a finished job is printed on
+// stdout; the outcome of a canceled or failed job, with the error of a
+// failed one, on stderr.
+func TestPrintJobOutcomeStreams(t *testing.T) {
+	for _, tc := range []struct {
+		status, result, errMsg string
+		ok                     bool
+		stdout, stderr         string
+	}{
+		{JobStatusDone, "fetched 3 new mail(s)", "", true, "Job #7 done: fetched 3 new mail(s)\n", ""},
+		{JobStatusDone, "", "", true, "Job #7 done: done\n", ""},
+		{JobStatusCanceled, "", "", false, "", "Job #7 was canceled\n"},
+		{JobStatusError, "fetched 1 new mail(s)", "imap: login refused", false, "", "Job #7 error: fetched 1 new mail(s)\nError: imap: login refused\n"},
+		{JobStatusError, "", "interrupted: context canceled", false, "", "Job #7 error\nError: interrupted: context canceled\n"},
+	} {
+		var ok bool
+		var stdout string
+		stderr := captureStderr(t, func() {
+			stdout = captureStdout(t, func() { ok = printJobOutcome(7, tc.status, tc.result, tc.errMsg) })
+		})
+		if ok != tc.ok || stdout != tc.stdout || stderr != tc.stderr {
+			t.Errorf("%s %q %q: %v, stdout %q, stderr %q; want %v, %q, %q",
+				tc.status, tc.result, tc.errMsg, ok, stdout, stderr, tc.ok, tc.stdout, tc.stderr)
+		}
+	}
+}
+
+// TestMailboxAddFailedConnectionTestWarnsOnStderr: a failed connection test
+// keeps the mailbox (exit code 0); the progress line and the hint are on
+// stdout, the warning with the cause on stderr.
+func TestMailboxAddFailedConnectionTestWarnsOnStderr(t *testing.T) {
+	db := newTestDB(t)
+	add := &MailboxAddCmd{Address: "warn@example.test", Host: "127.0.0.1", Port: closedPort(t), Security: IMAPSecurityNone,
+		Username: "u", Password: "p", ServerKeepDays: -1}
+	var err error
+	var stdout string
+	stderr := captureStderr(t, func() {
+		stdout = captureStdout(t, func() { err = add.Run() })
+	})
+	if err != nil {
+		t.Fatalf("mailbox add with a failed connection test: %v", err)
+	}
+	if !strings.Contains(stdout, "Testing the IMAP connection... failed\n") ||
+		!strings.Contains(stdout, "Fix the settings with: "+AppName+" mailbox update warn@example.test ...\n") ||
+		strings.Contains(stdout, "Warning:") {
+		t.Errorf("stdout:\n%s", stdout)
+	}
+	if !strings.HasPrefix(stderr, "Warning: ") || strings.Count(stderr, "\n") != 1 {
+		t.Errorf("stderr:\n%s", stderr)
+	}
+	if _, err := models.GetMailboxByAddress(db, "warn@example.test"); err != nil {
+		t.Errorf("the mailbox was not kept: %v", err)
+	}
+}

@@ -908,9 +908,17 @@ func TestShutdownStopsJobsFirst(t *testing.T) {
 	}
 }
 
+// The errors net/http reports itself go to the log of MailCare, not to the
+// standard logger.
+func TestHTTPServerErrorLog(t *testing.T) {
+	if newHTTPServer(http.NotFoundHandler(), context.Background()).ErrorLog == nil {
+		t.Error("the HTTP server has no error log")
+	}
+}
+
 // MailCare cuts no connection that is still communicating: a client that
-// sends its body slowly, longer in total than any former timeout, is
-// waited for, and so is one that pauses before the rest.
+// sends its body slowly is waited for, and so is one that pauses before the
+// rest.
 func TestRequestBodyWithoutTimeLimit(t *testing.T) {
 	results := make(chan error, 1)
 	srv := newHTTPServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

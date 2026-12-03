@@ -6,7 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"log"
+	"log/slog"
 	"regexp"
 	"sort"
 	"strings"
@@ -251,7 +251,7 @@ func (m *JobManager) dispatch(ctx context.Context) {
 		}
 		job, err := m.claimRunnable(nil)
 		if err != nil {
-			log.Printf("job claim failed: %v", err)
+			slog.Warn(fmt.Sprintf("job claim failed: %v", err))
 			return
 		}
 		if job == nil {
@@ -554,23 +554,23 @@ func findActiveJob(db *sql.DB, kind string, mailboxID int64, target string) (*mo
 func ResetStaleJobs(db *sql.DB, mailsRoot string) {
 	const reason = "interrupted by a server restart"
 	if err := models.ResetRunningJobs(db, reason); err != nil {
-		log.Printf("failed to reset running jobs: %v", err)
+		slog.Error(fmt.Sprintf("failed to reset running jobs: %v", err))
 	}
 	mailboxes, err := models.ListMailboxes(db)
 	if err != nil {
-		log.Printf("failed to list mailboxes: %v", err)
+		slog.Error(fmt.Sprintf("failed to list mailboxes: %v", err))
 		return
 	}
 	for _, mb := range mailboxes {
 		idx, err := mailengine.OpenIndex(context.Background(), mailsRoot, mb.Address, nil)
 		if err != nil {
-			log.Printf("index of %s could not be opened: %v", mb.Address, err)
+			slog.Error(fmt.Sprintf("index of %s could not be opened: %v", mb.Address, err))
 			continue
 		}
 		// An analysis cut off by the restart was canceled, not unanalyzable:
 		// its group keeps waiting (needs_analysis is left as it is).
 		if err := models.ResetRunningAgentReports(idx, agent.CanceledMessage(reason)); err != nil {
-			log.Printf("failed to reset running agent reports of %s: %v", mb.Address, err)
+			slog.Error(fmt.Sprintf("failed to reset running agent reports of %s: %v", mb.Address, err))
 		}
 		idx.Close()
 	}
@@ -658,7 +658,7 @@ func (p *progressWriter) flushLocked() {
 	p.dirty = false
 	p.last = time.Now()
 	if err := models.UpdateJobProgress(p.db, p.jobID, strings.Join(p.lines, "\n")); err != nil {
-		log.Printf("failed to write job progress: %v", err)
+		slog.Warn(fmt.Sprintf("failed to write job progress: %v", err))
 	}
 }
 
@@ -709,7 +709,7 @@ func (m *JobManager) execute(ctx context.Context, job *models.Job, echo func(str
 		}
 	}
 	if ferr := models.FinishJob(m.db, job.ID, result, errMsg); ferr != nil {
-		log.Printf("failed to finish job %d: %v", job.ID, ferr)
+		slog.Error(fmt.Sprintf("failed to finish job %d: %v", job.ID, ferr))
 	}
 	job.Result, job.ErrorMessage, job.Progress = result, errMsg, pw.Text()
 	if errMsg != "" {

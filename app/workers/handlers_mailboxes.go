@@ -3,7 +3,8 @@ package workers
 import (
 	"database/sql"
 	"encoding/json"
-	"log"
+	"fmt"
+	"log/slog"
 	"net/http"
 
 	"mailcare/app/models"
@@ -17,7 +18,7 @@ import (
 func (c *core) mailboxStats(r *http.Request, mb *models.Mailbox) *MailboxStatsDTO {
 	idx, err := c.openIndex(r, mb)
 	if err != nil {
-		log.Printf("index of %s could not be opened: %v", mb.Address, err)
+		slog.Warn(fmt.Sprintf("index of %s could not be opened: %v", mb.Address, err))
 		return &MailboxStatsDTO{}
 	}
 	defer idx.Close()
@@ -31,19 +32,19 @@ func indexStats(idx *sql.DB, mb *models.Mailbox) *MailboxStatsDTO {
 	address := mb.Address
 	var err error
 	if st.Messages, st.Bounces, err = models.CountMessages(idx); err != nil {
-		log.Printf("failed to count messages of %s: %v", address, err)
+		slog.Warn(fmt.Sprintf("failed to count messages of %s: %v", address, err))
 	}
 	if st.Unclassified, err = models.CountUnclassifiedMessages(idx); err != nil {
-		log.Printf("failed to count unclassified messages of %s: %v", address, err)
+		slog.Warn(fmt.Sprintf("failed to count unclassified messages of %s: %v", address, err))
 	}
 	if st.TargetMessages, err = mailengine.CountTargetMessages(idx); err != nil {
-		log.Printf("failed to count target messages of %s: %v", address, err)
+		slog.Warn(fmt.Sprintf("failed to count target messages of %s: %v", address, err))
 	}
 	if st.JunkMessages, err = mailengine.CountJunkMessages(idx); err != nil {
-		log.Printf("failed to count junk messages of %s: %v", address, err)
+		slog.Warn(fmt.Sprintf("failed to count junk messages of %s: %v", address, err))
 	}
 	if st.Groups, err = models.CountGroups(idx, models.GroupScopeActionable); err != nil {
-		log.Printf("failed to count groups of %s: %v", address, err)
+		slog.Warn(fmt.Sprintf("failed to count groups of %s: %v", address, err))
 	}
 	return st
 }

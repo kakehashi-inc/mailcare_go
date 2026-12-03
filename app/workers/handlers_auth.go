@@ -3,7 +3,8 @@ package workers
 import (
 	"database/sql"
 	"errors"
-	"log"
+	"fmt"
+	"log/slog"
 	"math"
 	"net"
 	"net/http"
@@ -43,7 +44,7 @@ func (c *core) setSessionCookie(w http.ResponseWriter, u *models.User, remember 
 	expiry := time.Now().Add(time.Duration(ttlHours) * time.Hour)
 	val, err := modules.IssueSessionCookie(c.key, u, expiry, remember)
 	if err != nil {
-		log.Printf("failed to issue a session cookie: %v", err)
+		slog.Error(fmt.Sprintf("failed to issue a session cookie: %v", err))
 		return
 	}
 	ck := &http.Cookie{Name: modules.CookieName, Value: val, Path: "/", HttpOnly: true, SameSite: http.SameSiteLaxMode}
@@ -131,16 +132,16 @@ func (c *core) handleLogin(w http.ResponseWriter, r *http.Request) {
 	}
 	ip := clientIP(r)
 	if wait, blocked := c.logins.Blocked(ip, body.Username); blocked {
-		log.Printf("login refused for %q from %s: too many failed attempts (retry after %s)", body.Username, ip, wait.Round(time.Second))
+		slog.Warn(fmt.Sprintf("login refused for %q from %s: too many failed attempts (retry after %s)", body.Username, ip, wait.Round(time.Second)))
 		writeTooManyLogins(w, wait)
 		return
 	}
 	u, err := modules.AuthenticateUser(c.db, body.Username, body.Password)
 	if errors.Is(err, modules.ErrInvalidCredentials) {
 		if wait := c.logins.Fail(ip, body.Username); wait > 0 {
-			log.Printf("login failed for %q from %s: invalid credentials (further attempts refused for %s)", body.Username, ip, wait)
+			slog.Warn(fmt.Sprintf("login failed for %q from %s: invalid credentials (further attempts refused for %s)", body.Username, ip, wait))
 		} else {
-			log.Printf("login failed for %q from %s: invalid credentials", body.Username, ip)
+			slog.Warn(fmt.Sprintf("login failed for %q from %s: invalid credentials", body.Username, ip))
 		}
 		writeError(w, http.StatusUnauthorized, "result.session.loginFailed")
 		return

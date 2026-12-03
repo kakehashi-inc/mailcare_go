@@ -2,7 +2,8 @@ package workers
 
 import (
 	"database/sql"
-	"log"
+	"fmt"
+	"log/slog"
 	"net/http"
 	"strconv"
 	"strings"
@@ -400,7 +401,7 @@ func (c *core) handleCheckProbes(w http.ResponseWriter, r *http.Request) {
 func (c *core) dashboardProbe(u *models.User) ProbeSummaryDTO {
 	dto, err := c.probeSummary(u)
 	if err != nil && err != sql.ErrNoRows {
-		log.Printf("failed to load the probe state: %v", err)
+		slog.Warn(fmt.Sprintf("failed to load the probe state: %v", err))
 	}
 	if dto.Mailboxes == nil {
 		dto.Mailboxes = []ProbeMailboxDTO{}

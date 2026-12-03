@@ -3,7 +3,8 @@ package modules
 import (
 	"context"
 	"database/sql"
-	"log"
+	"fmt"
+	"log/slog"
 	"net/netip"
 	"slices"
 	"strings"
@@ -303,7 +304,7 @@ func (c *sourceCache) storedRow(kinds []string, name string, fresh bool) *models
 		row, err := models.GetSendingSourceLookup(c.db, kind, name)
 		if err != nil {
 			if err != sql.ErrNoRows {
-				log.Printf("failed to read the stored lookup of %s: %v", name, err)
+				slog.Warn(fmt.Sprintf("failed to read the stored lookup of %s: %v", name, err))
 			}
 			continue
 		}
@@ -330,7 +331,7 @@ func (c *sourceCache) keptRow(kinds []string, name string) *models.SendingSource
 		row, err := models.GetSendingSourceLookup(c.db, kind, name)
 		if err != nil {
 			if err != sql.ErrNoRows {
-				log.Printf("failed to read the stored lookup of %s: %v", name, err)
+				slog.Warn(fmt.Sprintf("failed to read the stored lookup of %s: %v", name, err))
 			}
 			continue
 		}
@@ -354,7 +355,7 @@ func (c *sourceCache) store(row *models.SendingSourceLookup, force bool) bool {
 	row.FetchedAt = c.now()
 	written, err := models.ReplaceSendingSourceLookup(c.db, row, !force)
 	if err != nil {
-		log.Printf("failed to store the lookup of %s: %v", row.Name, err)
+		slog.Warn(fmt.Sprintf("failed to store the lookup of %s: %v", row.Name, err))
 	}
 	return written
 }
@@ -375,12 +376,12 @@ func (c *sourceCache) prune() {
 func (c *sourceCache) pruneGone() {
 	rows, err := models.ListSendingSourceLookups(c.db)
 	if err != nil {
-		log.Printf("failed to list the stored lookups of the sending sources: %v", err)
+		slog.Warn(fmt.Sprintf("failed to list the stored lookups of the sending sources: %v", err))
 		return
 	}
 	mailboxes, err := models.ListMailboxes(c.db)
 	if err != nil {
-		log.Printf("failed to list the mailboxes for the stored lookups of the sending sources: %v", err)
+		slog.Warn(fmt.Sprintf("failed to list the mailboxes for the stored lookups of the sending sources: %v", err))
 		return
 	}
 	sources := map[sendingSourceKey]bool{}
@@ -392,7 +393,7 @@ func (c *sourceCache) pruneGone() {
 			continue
 		}
 		if err := models.DeleteSendingSourceLookup(c.db, row.ID); err != nil {
-			log.Printf("failed to delete the stored lookup of %s: %v", row.Name, err)
+			slog.Warn(fmt.Sprintf("failed to delete the stored lookup of %s: %v", row.Name, err))
 		}
 	}
 }

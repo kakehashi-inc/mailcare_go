@@ -107,8 +107,6 @@ the service with the same `--data-dir` (for example `sudo -u mailcare /opt/mailc
 - After an upgrade that changes the classification, or after changing the sending sources or the DNS check, run
   "Reclassify" once on the Tools page.
   Bounces that become junk can then be deleted from the IMAP server by the next cleanup; check the Junk tab first.
-- While the DNS check is on, every sync also checks again the name lookup failures that could not be verified before;
-  the first sync after an upgrade does this for the older notices as well.
 
 ### 1.5 Security
 
@@ -147,12 +145,6 @@ Commands that run jobs, such as sync and Reclassify, are handed to the server wh
 
 All commands are listed by `mailcare --help`; the [command-line reference](Documents/command-line-reference.md)
 describes every command and option.
-
-### 1.8 Bundled fonts
-
-The PDF reports use BIZ UDPGothic (Copyright 2022 The BIZ UDGothic Project Authors,
-[SIL Open Font License 1.1](embedded/fonts/OFL.txt)) and Go Mono (BSD license), both built
-into the executable.
 
 ## 2. Developer reference
 

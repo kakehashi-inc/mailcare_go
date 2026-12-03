@@ -1,7 +1,8 @@
 package workers
 
 import (
-	"log"
+	"fmt"
+	"log/slog"
 	"net/http"
 	"time"
 
@@ -43,7 +44,7 @@ func (c *core) handleDashboard(w http.ResponseWriter, r *http.Request) {
 		mdto.Stats = &MailboxStatsDTO{}
 		idx, err := c.openIndex(r, mb)
 		if err != nil {
-			log.Printf("index of %s could not be opened: %v", mb.Address, err)
+			slog.Warn(fmt.Sprintf("index of %s could not be opened: %v", mb.Address, err))
 			dto.Mailboxes = append(dto.Mailboxes, mdto)
 			continue
 		}

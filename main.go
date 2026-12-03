@@ -67,7 +67,25 @@ func main() {
 	modules.AppVersion = version
 
 	var cli CLI
-	ctx := kong.Parse(&cli,
+	ctx := kong.Parse(&cli, kongOptions()...)
+	modules.SetDataDir(cli.DataDir)
+	out := modules.InstallOutput(jsonRequested(ctx))
+
+	err := ctx.Run()
+	if err != nil {
+		var exitErr *modules.ExitError
+		if errors.As(err, &exitErr) {
+			out.Error(exitErr.Message)
+			os.Exit(exitErr.Code)
+		}
+		out.Error(err.Error())
+		os.Exit(modules.ExitGeneral)
+	}
+}
+
+// kongOptions configures the command-line parser.
+func kongOptions() []kong.Option {
+	return []kong.Option{
 		kong.Name(modules.AppName),
 		kong.Description("MailCare: collects bounce mail from IMAP accounts, bundles similar bounces and explains what to do about them."),
 		kong.UsageOnError(),
@@ -98,17 +116,17 @@ func main() {
 			"default_language":         models.DefaultLanguage,
 			"default_theme":            models.DefaultTheme,
 		},
-	)
-	modules.SetDataDir(cli.DataDir)
-
-	err := ctx.Run()
-	if err != nil {
-		var exitErr *modules.ExitError
-		if errors.As(err, &exitErr) {
-			fmt.Fprintf(os.Stderr, "Error: %s\n", exitErr.Message)
-			os.Exit(exitErr.Code)
-		}
-		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
-		os.Exit(modules.ExitGeneral)
 	}
+}
+
+// jsonRequested reports whether the parsed command was given --json: its
+// logs and errors are then written as JSON (modules.Output).
+func jsonRequested(ctx *kong.Context) bool {
+	for _, flag := range ctx.Flags() {
+		if flag.Name == "json" {
+			on, _ := ctx.FlagValue(flag).(bool)
+			return on
+		}
+	}
+	return false
 }

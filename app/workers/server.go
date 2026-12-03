@@ -7,7 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"log"
+	"log/slog"
 	"net"
 	"net/http"
 	"os"
@@ -73,7 +73,7 @@ func newCore(db *sql.DB, key []byte, spaFS fs.FS, dataDir, webListen string, web
 	if err != nil {
 		// No random source: the control endpoints stay closed (an empty
 		// token never matches).
-		log.Printf("failed to create the control token: %v", err)
+		slog.Error(fmt.Sprintf("failed to create the control token: %v", err))
 	}
 	c := &core{
 		db: db, key: key, spaFS: spaFS, startTime: time.Now(), controlToken: token,
@@ -156,17 +156,17 @@ func startServer(webListen string, webPort int, workers int, checkTimes []string
 	modules.SaveServerSettings(db, webListen, webPort)
 	if workers > 0 {
 		if err := modules.SaveWorkers(db, workers); err != nil {
-			log.Printf("failed to persist workers: %v", err)
+			slog.Error(fmt.Sprintf("failed to persist workers: %v", err))
 		}
 	}
 	if checkTimes != nil {
 		if err := modules.SaveCheckTimes(db, checkTimes); err != nil {
-			log.Printf("failed to persist check_times: %v", err)
+			slog.Error(fmt.Sprintf("failed to persist check_times: %v", err))
 		}
 	}
 	if mailKeepDays > 0 {
 		if err := modules.SaveMailKeepDays(db, mailKeepDays); err != nil {
-			log.Printf("failed to persist mail_keep_days: %v", err)
+			slog.Error(fmt.Sprintf("failed to persist mail_keep_days: %v", err))
 		}
 	}
 
@@ -190,9 +190,9 @@ func startServer(webListen string, webPort int, workers int, checkTimes []string
 	case err != nil:
 		return fmt.Errorf("failed to ensure the default token: %w", err)
 	case promoted:
-		log.Printf("Default token set to %q", modules.DefaultTokenIdentifier)
+		slog.Info(fmt.Sprintf("Default token set to %q", modules.DefaultTokenIdentifier))
 	case tok != nil:
-		log.Printf("Created default token: %s", tok.Token)
+		slog.Info(fmt.Sprintf("Created default token: %s", tok.Token))
 	}
 
 	// The context of every request ends when the shutdown begins.
@@ -230,27 +230,27 @@ func startServer(webListen string, webPort int, workers int, checkTimes []string
 		<-sigCh
 		go c.shutdown()
 		<-sigCh
-		log.Println("Second signal: exiting at once")
+		slog.Warn("Second signal: exiting at once")
 		os.Exit(modules.ExitGeneral)
 	}()
 
 	if n, _ := models.CountUsers(db); n == 0 {
-		log.Printf("No users yet: open the Web UI to create the first administrator, or run: %s user create --username <name> --role admin", modules.AppName)
+		slog.Info(fmt.Sprintf("No users yet: open the Web UI to create the first administrator, or run: %s user create --username <name> --role admin", modules.AppName))
 	}
-	log.Printf("%s %s listening on %s:%d (data: %s)", modules.AppName, modules.AppVersion, webListen, webPort, dataDir)
+	slog.Info(fmt.Sprintf("%s %s listening on %s:%d (data: %s)", modules.AppName, modules.AppVersion, webListen, webPort, dataDir))
 	if warning := modules.DataDirPermissionWarning(dataDir); warning != "" {
-		log.Printf("warning: %s", warning)
+		slog.Warn(fmt.Sprintf("warning: %s", warning))
 	}
 	if len(listeners) > 1 {
-		log.Printf("also listening on 127.0.0.1:%d for local control", webPort)
+		slog.Info(fmt.Sprintf("also listening on 127.0.0.1:%d for local control", webPort))
 	}
 	if times := modules.ResolveCheckTimes(db); len(times) > 0 {
-		log.Printf("check times: %s", modules.FormatCheckTimes(times))
+		slog.Info(fmt.Sprintf("check times: %s", modules.FormatCheckTimes(times)))
 	} else {
-		log.Printf("check times: none (automatic checks are disabled)")
+		slog.Info("check times: none (automatic checks are disabled)")
 	}
-	log.Printf("workers: %d", c.jm.Workers())
-	log.Printf("mail retention: %d days", modules.ResolveMailKeepDays(db))
+	slog.Info(fmt.Sprintf("workers: %d", c.jm.Workers()))
+	slog.Info(fmt.Sprintf("mail retention: %d days", modules.ResolveMailKeepDays(db)))
 
 	return c.serve(listeners)
 }
@@ -294,7 +294,7 @@ func (c *core) serve(listeners []net.Listener) error {
 // returns once the shutdown has finished.
 func (c *core) shutdown() {
 	c.shutdownOnce.Do(func() {
-		log.Println("Shutting down...")
+		slog.Info("Shutting down...")
 		if c.sched != nil {
 			c.sched.Stop()
 		}
@@ -314,11 +314,13 @@ func (c *core) shutdown() {
 // context of every request. MailCare cuts no connection that is still
 // communicating: no time and no size limit on a request or a response (a
 // reverse proxy in front protects against slow or hostile clients over a
-// network).
+// network). The errors net/http reports itself (a failed accept, a panic in
+// a handler) go to the default slog logger as Warn records.
 func newHTTPServer(h http.Handler, baseCtx context.Context) *http.Server {
 	return &http.Server{
 		Handler:     h,
 		BaseContext: func(net.Listener) context.Context { return baseCtx },
+		ErrorLog:    slog.NewLogLogger(slog.Default().Handler(), slog.LevelWarn),
 	}
 }
 
@@ -380,7 +382,7 @@ func writeErrorMessage(w http.ResponseWriter, r *http.Request, err error) {
 
 // writeInternalError logs the cause and answers 500.
 func writeInternalError(w http.ResponseWriter, what string, err error) {
-	log.Printf("%s: %v", what, err)
+	slog.Error(fmt.Sprintf("%s: %v", what, err))
 	writeError(w, http.StatusInternalServerError, "system.internal")
 }
 
@@ -447,7 +449,7 @@ func (c *core) mailboxAddresses() map[int64]string {
 	out := map[int64]string{}
 	mailboxes, err := models.ListMailboxes(c.db)
 	if err != nil {
-		log.Printf("failed to list mailboxes: %v", err)
+		slog.Warn(fmt.Sprintf("failed to list mailboxes: %v", err))
 		return out
 	}
 	for _, mb := range mailboxes {

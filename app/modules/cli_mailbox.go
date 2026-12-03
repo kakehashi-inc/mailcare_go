@@ -210,7 +210,7 @@ func (c *MailboxAddCmd) Run() error {
 	defer cancel()
 	if err := TestMailboxConnection(ctx, db, key, MailboxInputFrom(mb)); err != nil {
 		fmt.Println("failed")
-		fmt.Printf("Warning: %v\n", err)
+		fmt.Fprintf(os.Stderr, "Warning: %v\n", err)
 		fmt.Printf("Fix the settings with: %s mailbox update %s ...\n", AppName, mb.Address)
 		return nil
 	}

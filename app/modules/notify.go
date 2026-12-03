@@ -7,7 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"log"
+	"log/slog"
 	"net/url"
 	"os"
 	"sort"
@@ -216,7 +216,7 @@ func ResolveNotifyTimes(db *sql.DB) []string {
 	saved := models.GetSetting(db, SettingNotifyTime)
 	times, err := ParseNotifyTimes([]string{saved})
 	if err != nil {
-		log.Printf("ignoring invalid saved notify_time %q: %v", saved, err)
+		slog.Warn(fmt.Sprintf("ignoring invalid saved notify_time %q: %v", saved, err))
 		return DefaultNotifyTimeList()
 	}
 	return times
@@ -673,7 +673,7 @@ func collectNotification(ctx context.Context, db *sql.DB, mailsRoot, baseURL str
 		}
 		entry, err := collectNotificationGroups(ctx, mailsRoot, mb, baseURL)
 		if err != nil {
-			log.Printf("notification: %s skipped: %v", mb.Address, err)
+			slog.Warn(fmt.Sprintf("notification: %s skipped: %v", mb.Address, err))
 			continue
 		}
 		if entry.count() == 0 {
@@ -1081,7 +1081,7 @@ func SendNotification(ctx context.Context, db *sql.DB, key []byte, mailsRoot str
 	}
 	res.Sent = true
 	if err := SetNotifyLastSent(db, now); err != nil {
-		log.Printf("failed to record the notification time: %v", err)
+		slog.Error(fmt.Sprintf("failed to record the notification time: %v", err))
 	}
 	return res, nil
 }

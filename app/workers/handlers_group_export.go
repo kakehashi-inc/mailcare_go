@@ -6,9 +6,10 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"io/fs"
-	"log"
+	"log/slog"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -174,18 +175,18 @@ func (c *core) handleExportGroup(w http.ResponseWriter, r *http.Request) {
 		data []byte
 	}{{groupExportReadmeName, readme}, {groupExportJSONName, body}} {
 		if err := writeZipEntry(zw, e.name, now.In(loc), e.data); err != nil {
-			log.Printf("group export %s: %v", g.GroupKey, err)
+			slog.Error(fmt.Sprintf("group export %s: %v", g.GroupKey, err))
 			return
 		}
 	}
 	for _, p := range plans {
 		if err := writeExportMessage(zw, groupExportMailsDir, p, loc); err != nil {
-			log.Printf("group export %s: %v", g.GroupKey, err)
+			slog.Error(fmt.Sprintf("group export %s: %v", g.GroupKey, err))
 			return
 		}
 	}
 	if err := zw.Close(); err != nil {
-		log.Printf("group export %s: %v", g.GroupKey, err)
+		slog.Error(fmt.Sprintf("group export %s: %v", g.GroupKey, err))
 	}
 }
 

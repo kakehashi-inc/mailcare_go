@@ -4,7 +4,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
-	"log"
+	"log/slog"
 	"net/http"
 	"strconv"
 	"time"
@@ -62,7 +62,7 @@ func (c *core) handleControlCreateJob(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := modules.ManualJobRefusal(c.db, body.Kind, time.Now()); err != nil {
 		if _, ok := wording.As(err); !ok {
-			log.Printf("control: failed to check a job: %v", err)
+			slog.Error(fmt.Sprintf("control: failed to check a job: %v", err))
 		}
 		writeControlError(w, http.StatusBadRequest, err.Error())
 		return
@@ -70,7 +70,7 @@ func (c *core) handleControlCreateJob(w http.ResponseWriter, r *http.Request) {
 	job, created, err := c.jm.Enqueue(body.Kind, body.MailboxID, body.Target, modules.RequestedByCLI)
 	if err != nil {
 		if _, ok := wording.As(err); !ok {
-			log.Printf("control: failed to queue a job: %v", err)
+			slog.Error(fmt.Sprintf("control: failed to queue a job: %v", err))
 		}
 		writeControlError(w, http.StatusBadRequest, err.Error())
 		return
@@ -94,7 +94,7 @@ func (c *core) handleControlGetJob(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		log.Printf("control: failed to load job %d: %v", id, err)
+		slog.Error(fmt.Sprintf("control: failed to load job %d: %v", id, err))
 		writeControlError(w, http.StatusInternalServerError, "failed to load job")
 		return
 	}

@@ -3,8 +3,9 @@ package workers
 import (
 	"crypto/subtle"
 	"errors"
+	"fmt"
 	"io/fs"
-	"log"
+	"log/slog"
 	"math"
 	"mime"
 	"net"
@@ -312,7 +313,7 @@ func (c *core) webMiddleware(next http.Handler) http.Handler {
 				if errors.Is(err, modules.ErrSessionInvalid) {
 					writeError(w, http.StatusUnauthorized, "system.unauthorized")
 				} else {
-					log.Printf("session validation failed transiently: %v", err)
+					slog.Warn(fmt.Sprintf("session validation failed transiently: %v", err))
 					writeError(w, http.StatusServiceUnavailable, "system.unavailable")
 				}
 				return

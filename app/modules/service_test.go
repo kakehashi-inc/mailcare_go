@@ -91,12 +91,25 @@ func (f *fakeControlServer) counts() (jobs, shutdowns int) {
 // captureStdout runs fn with os.Stdout redirected and returns what it wrote.
 func captureStdout(t *testing.T, fn func()) string {
 	t.Helper()
-	orig := os.Stdout
+	return captureFile(t, &os.Stdout, fn)
+}
+
+// captureStderr runs fn with os.Stderr redirected and returns what it wrote.
+func captureStderr(t *testing.T, fn func()) string {
+	t.Helper()
+	return captureFile(t, &os.Stderr, fn)
+}
+
+// captureFile runs fn with *file (os.Stdout or os.Stderr) redirected to a
+// pipe and returns what was written to it.
+func captureFile(t *testing.T, file **os.File, fn func()) string {
+	t.Helper()
+	orig := *file
 	r, w, err := os.Pipe()
 	if err != nil {
 		t.Fatal(err)
 	}
-	os.Stdout = w
+	*file = w
 	done := make(chan string)
 	go func() {
 		var b bytes.Buffer
@@ -105,7 +118,7 @@ func captureStdout(t *testing.T, fn func()) string {
 	}()
 	func() {
 		defer func() {
-			os.Stdout = orig
+			*file = orig
 			w.Close()
 		}()
 		fn()

@@ -234,7 +234,8 @@ func jobLabel(db *sql.DB, j *models.Job) string {
 	return label
 }
 
-// printJobOutcome prints the final state of a job and reports success.
+// printJobOutcome prints the final state of a job and reports success: a
+// finished job on stdout, a canceled or failed one on stderr.
 func printJobOutcome(id int64, status, result, errMsg string) bool {
 	switch status {
 	case JobStatusDone:
@@ -244,13 +245,13 @@ func printJobOutcome(id int64, status, result, errMsg string) bool {
 		fmt.Printf("Job #%d done: %s\n", id, result)
 		return true
 	case JobStatusCanceled:
-		fmt.Printf("Job #%d was canceled\n", id)
+		fmt.Fprintf(os.Stderr, "Job #%d was canceled\n", id)
 		return false
 	default:
 		if result != "" {
-			fmt.Printf("Job #%d %s: %s\n", id, status, result)
+			fmt.Fprintf(os.Stderr, "Job #%d %s: %s\n", id, status, result)
 		} else {
-			fmt.Printf("Job #%d %s\n", id, status)
+			fmt.Fprintf(os.Stderr, "Job #%d %s\n", id, status)
 		}
 		if errMsg != "" {
 			fmt.Fprintf(os.Stderr, "Error: %s\n", errMsg)

@@ -3,7 +3,7 @@ package modules
 import (
 	"database/sql"
 	"fmt"
-	"log"
+	"log/slog"
 	"net/netip"
 	"slices"
 	"sort"
@@ -233,7 +233,7 @@ func (u *SettingsUpdate) dnsCheck(db *sql.DB, enabled *bool, resolvers *[]string
 // that cannot fail on it.
 func persistOrLog(db *sql.DB, key, value string, isDefault bool) {
 	if err := persistLocked(db, key, value, isDefault); err != nil {
-		log.Printf("failed to persist setting %s: %v", key, err)
+		slog.Error(fmt.Sprintf("failed to persist setting %s: %v", key, err))
 	}
 }
 
@@ -630,7 +630,7 @@ func ResolveRecheckDays(db *sql.DB) mailengine.RecheckDays {
 	}
 	parsed, err := ParseRecheckDays(saved)
 	if err != nil {
-		log.Printf("ignoring invalid saved recheck_days %q: %v", saved, err)
+		slog.Warn(fmt.Sprintf("ignoring invalid saved recheck_days %q: %v", saved, err))
 		return days
 	}
 	for c, n := range parsed {
@@ -676,7 +676,7 @@ func ParseCleanupTime(s string) (string, error) {
 func ResolveCleanupTime(db *sql.DB) string {
 	saved, found, err := models.GetSettingStrict(db, SettingCleanupTime)
 	if err != nil {
-		log.Printf("failed to read cleanup_time: %v", err)
+		slog.Warn(fmt.Sprintf("failed to read cleanup_time: %v", err))
 		return DefaultCleanupTime
 	}
 	if !found {
@@ -684,7 +684,7 @@ func ResolveCleanupTime(db *sql.DB) string {
 	}
 	t, err := ParseCleanupTime(saved)
 	if err != nil {
-		log.Printf("ignoring invalid saved cleanup_time %q: %v", saved, err)
+		slog.Warn(fmt.Sprintf("ignoring invalid saved cleanup_time %q: %v", saved, err))
 		return DefaultCleanupTime
 	}
 	return t
@@ -782,7 +782,7 @@ func DisplayCheckTimes(times []string) string {
 func ResolveCheckTimes(db *sql.DB) []string {
 	saved, found, err := models.GetSettingStrict(db, SettingCheckTimes)
 	if err != nil {
-		log.Printf("failed to read check_times: %v", err)
+		slog.Warn(fmt.Sprintf("failed to read check_times: %v", err))
 		return DefaultCheckTimeList()
 	}
 	if !found {
@@ -790,7 +790,7 @@ func ResolveCheckTimes(db *sql.DB) []string {
 	}
 	times, err := ParseCheckTimes([]string{saved})
 	if err != nil {
-		log.Printf("ignoring invalid saved check_times %q: %v", saved, err)
+		slog.Warn(fmt.Sprintf("ignoring invalid saved check_times %q: %v", saved, err))
 		return DefaultCheckTimeList()
 	}
 	return times
@@ -1012,7 +1012,7 @@ func (ls listSetting) collect(inputs []string, strict bool) ([]string, error) {
 			if strict {
 				return nil, ls.invalid(e.line, e.value)
 			}
-			log.Printf("ignoring invalid saved %s entry %q", ls.key, e.value)
+			slog.Warn(fmt.Sprintf("ignoring invalid saved %s entry %q", ls.key, e.value))
 			continue
 		}
 		if !seen[norm] {
@@ -1024,7 +1024,7 @@ func (ls listSetting) collect(inputs []string, strict bool) ([]string, error) {
 		if strict {
 			return nil, ls.tooMany()
 		}
-		log.Printf("ignoring %d saved %s entries over the maximum of %d", len(out)-ls.max, ls.key, ls.max)
+		slog.Warn(fmt.Sprintf("ignoring %d saved %s entries over the maximum of %d", len(out)-ls.max, ls.key, ls.max))
 		out = out[:ls.max]
 	}
 	return out, nil
@@ -1230,7 +1230,7 @@ func sendingSourceMailboxHosts(mailboxes []*models.Mailbox) []string {
 		}
 		host, ok := normalizeSourceHost(raw)
 		if !ok {
-			log.Printf("ignoring invalid smtp_host %q of mailbox %s", mb.SmtpHost, mb.Address)
+			slog.Warn(fmt.Sprintf("ignoring invalid smtp_host %q of mailbox %s", mb.SmtpHost, mb.Address))
 			continue
 		}
 		if !seen[host] {
@@ -1298,7 +1298,7 @@ func ResolveDNSCheckSystemResolverOnly(db *sql.DB) bool {
 func ResolveDNSCheckResolvers(db *sql.DB) []string {
 	saved, found, err := models.GetSettingStrict(db, SettingDNSCheckResolvers)
 	if err != nil {
-		log.Printf("failed to read %s: %v", SettingDNSCheckResolvers, err)
+		slog.Warn(fmt.Sprintf("failed to read %s: %v", SettingDNSCheckResolvers, err))
 		return DefaultDNSCheckResolvers()
 	}
 	if !found {

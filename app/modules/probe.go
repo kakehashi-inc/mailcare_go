@@ -5,7 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"log"
+	"log/slog"
 	"regexp"
 	"slices"
 	"strconv"
@@ -201,7 +201,7 @@ func ResolveProbeSendTimes(db *sql.DB) []string {
 	}
 	times, err := ParseCheckTimes([]string{saved})
 	if err != nil {
-		log.Printf("ignoring invalid saved probe_send_times %q: %v", saved, err)
+		slog.Warn(fmt.Sprintf("ignoring invalid saved probe_send_times %q: %v", saved, err))
 		times, _ = ParseCheckTimes([]string{DefaultProbeSendTimes})
 	}
 	return times
@@ -301,7 +301,7 @@ func SaveProbeSettings(db *sql.DB, key []byte, in *ProbeInput) error {
 // saved).
 func closeOpenProbes(db *sql.DB, mailboxID int64) {
 	if _, err := models.CloseOpenProbeMails(db, mailboxID, models.ProbeReasonProbeDisabled, time.Now()); err != nil {
-		log.Printf("probe: failed to close the open probe mails: %v", err)
+		slog.Error(fmt.Sprintf("probe: failed to close the open probe mails: %v", err))
 	}
 }
 
@@ -316,7 +316,7 @@ func closeStaleOpenProbes(db *sql.DB) {
 	}
 	mailboxes, err := models.ListMailboxes(db)
 	if err != nil {
-		log.Printf("probe: failed to list the mailboxes: %v", err)
+		slog.Warn(fmt.Sprintf("probe: failed to list the mailboxes: %v", err))
 		return
 	}
 	for _, mb := range mailboxes {
@@ -1348,7 +1348,7 @@ func recordProbeCheck(ctx context.Context, db *sql.DB, key []byte, baseURL strin
 		}
 		return nil
 	}); err != nil {
-		log.Printf("probe: failed to record the check: %v", err)
+		slog.Error(fmt.Sprintf("probe: failed to record the check: %v", err))
 	}
 }
 

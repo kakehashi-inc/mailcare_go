@@ -5,7 +5,8 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"log"
+	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -78,7 +79,7 @@ func WriteControlToken(ctx context.Context, dataDir string, port int, token stri
 	name := tmp.Name()
 	defer os.Remove(name) // gone after the rename; left over only on failure
 	if err := tmp.Chmod(0o600); err != nil {
-		log.Printf("warning: could not restrict %s: %v", name, err)
+		slog.Warn(fmt.Sprintf("warning: could not restrict %s: %v", name, err))
 	}
 	if _, err := tmp.Write(append(raw, '\n')); err != nil {
 		tmp.Close()
@@ -93,7 +94,7 @@ func WriteControlToken(ctx context.Context, dataDir string, port int, token stri
 	}
 	target := filepath.Join(dataDir, ControlTokenFile)
 	return fileinuse.Retry(ctx, func() error { return os.Rename(name, target) }, func(err error) {
-		log.Printf("waiting for %s to be released: %v", target, err)
+		slog.Info(fmt.Sprintf("waiting for %s to be released: %v", target, err))
 	})
 }
 

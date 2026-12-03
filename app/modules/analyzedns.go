@@ -3,7 +3,8 @@ package modules
 import (
 	"database/sql"
 	"errors"
-	"log"
+	"fmt"
+	"log/slog"
 	"time"
 
 	"mailcare/app/models"
@@ -53,7 +54,7 @@ func storedDNSCheck(db *sql.DB, name string, noticeTime, now time.Time, live boo
 	}
 	if err != nil {
 		if !errors.Is(err, sql.ErrNoRows) {
-			log.Printf("analyze: failed to read the dns check of %s: %v", name, err)
+			slog.Warn(fmt.Sprintf("analyze: failed to read the dns check of %s: %v", name, err))
 		}
 		return agent.DNSCheckResult{}, false
 	}
