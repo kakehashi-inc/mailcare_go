@@ -232,6 +232,9 @@ func AnalyzeGroup(ctx context.Context, in AnalyzeInput, progress func(string)) (
 	// placeholders (and its wording, for the rate-limit markers) are ignored.
 	answer := StripPromptEcho(out, promptText)
 	parsed := ParseOutput(answer)
+	if err := removeRecord(ctx, provider, dir, parsed.ReportParsed); err != nil {
+		progress("warning: could not " + err.Error())
+	}
 	usage := parseUsage(provider, out, answer)
 	if err := models.UpdateAgentReportUsage(in.Index, report.ID, usage); err != nil {
 		progress("warning: could not record the usage: " + err.Error())

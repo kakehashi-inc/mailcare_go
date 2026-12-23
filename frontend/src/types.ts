@@ -438,7 +438,7 @@ export interface ProviderStatus {
     models: string[];
     /** Option of the CLI that carries the reasoning level; empty when the provider cannot set one. */
     reasoning_option: string;
-    /** Reasoning levels each known model accepts (may be empty when unknown). */
+    /** Reasoning levels each known model accepts (may be empty when unknown); the key '' holds the levels for no model. */
     reasoning_levels: Record<string, string[]>;
 }
 

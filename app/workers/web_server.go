@@ -83,6 +83,7 @@ func (c *core) webHandler() http.Handler {
 	// Settings.
 	mux.HandleFunc("GET /api/v1/settings", c.handleGetSettings)
 	mux.HandleFunc("PUT /api/v1/settings", c.requireAdmin(c.handleUpdateSettings))
+	mux.HandleFunc("POST /api/v1/settings/agent-models", c.requireAdmin(c.handleRefreshAgentModels))
 	mux.HandleFunc("GET /api/v1/settings/notifications", c.requireAdmin(c.handleGetNotificationSettings))
 	mux.HandleFunc("PUT /api/v1/settings/notifications", c.requireAdmin(c.handleUpdateNotificationSettings))
 	mux.HandleFunc("POST /api/v1/notifications/test", c.requireAdmin(c.handleTestNotification))

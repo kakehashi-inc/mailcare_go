@@ -537,7 +537,8 @@ mailcare cleanup [ADDRESS ...] [--wait]
    処理対象と迷惑メールを IMAP サーバーから削除する（元に戻せない）。
 2. メールの保持日数（`mail_keep_days`）を過ぎたメールを削除する。メールが無くなったグループは削除する。
 3. 書き込みの中断で残った一時ファイル（1 日より古いもの）を削除する。
-4. `agent_keep_days` を過ぎたエージェントの作業ディレクトリを削除する。
+4. 終わった分析の記録がエージェントの CLI に残っていれば削除し、`agent_keep_days` を過ぎたエージェントの
+   作業ディレクトリを削除する。
 5. メールの保持日数（最低 7 日）を過ぎた確認メールの記録を削除する。
 6. 完了から 30 日を過ぎたジョブと、保持期間を過ぎた DNS 検証の結果・通知元の取得結果を削除する。
 
@@ -747,17 +748,19 @@ mailcare settings set KEY [VALUE]
 
 | キー | 値 | 既定 |
 | --- | --- | --- |
-| `agent_provider` | エージェント CLI のプロバイダー（現在の登録は `codex`） | `codex` |
+| `agent_provider` | エージェント CLI のプロバイダー（`agy` / `claude` / `codex`） | `codex` |
 | `agent_model` | CLI に渡すモデル。`""` = CLI の既定のモデル | CLI の既定のモデル |
 | `agent_reasoning_effort` | CLI に渡す推論レベル。`""` = CLI の設定に従う | CLI の設定 |
 | `agent_enabled` | 自動分析の有効 / 無効 | 有効 |
 | `agent_keep_days` | 作業ディレクトリの保持日数、1〜365 | 30 |
 
-- `agent_provider` を変えると、`agent_model` と `agent_reasoning_effort` は消える。
+- `agent_provider` を変えると、`agent_model` と `agent_reasoning_effort` は消える。`agent_provider` か `agent_model` を変えると、記録した利用上限も消え、すぐに分析できる。
 - `agent_model` は、形が不正なとき、または保存済みの推論レベルをそのモデルが受け付けないときに拒否する（先に
   `agent_reasoning_effort` を変える）。
 - `agent_reasoning_effort` は、形が不正なとき、プロバイダーが推論レベルに対応しないとき、保存済みのモデルが受け付けない
   ときに拒否する。
+- `agy` は、モデルに無い推論レベルを指定したときと、モデル名の末尾のレベルと違う推論レベルを指定したとき
+  （`gemini-4-neon-high` に `low`）は起動しない。モデルとレベルの一覧は `agy models` で確かめる。
 
 ### 10.7 通知と SMTP
 

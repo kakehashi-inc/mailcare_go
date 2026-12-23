@@ -300,7 +300,8 @@ const (
 	// (RFC 3339, internal): set when an analysis is refused by the limit and
 	// the CLI named the time; until then no analysis launches the CLI, and
 	// AgentLimitResumeMargin after it the scheduler queues the analysis of
-	// the groups waiting for it (see scheduler.go).
+	// the groups waiting for it (see scheduler.go). It concerns the provider
+	// and model that met the limit, and goes when either is changed.
 	SettingAgentLimitedUntil = "agent_limited_until"
 	// The sending sources beyond the SMTP hosts of the mailboxes
 	// (newline-separated; absent = none): IPv4 addresses and CIDRs, IPv6
@@ -469,6 +470,10 @@ const (
 	// agent's usage limit the scheduler waits before it queues the analysis
 	// of the waiting groups (the clock of the CLI and the end the limit states may differ).
 	AgentLimitResumeMargin = 10 * time.Minute
+	// AgentLimitMaxWait is how far ahead the end of a usage limit may lie to
+	// be recorded: a weekly limit does (with a day to spare), a monthly
+	// budget does not.
+	AgentLimitMaxWait = 8 * 24 * time.Hour
 	// CLIJobPollInterval is how often the CLI polls a job it submitted to a
 	// running server.
 	CLIJobPollInterval = time.Second

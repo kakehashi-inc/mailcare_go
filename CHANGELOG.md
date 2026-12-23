@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-23
+
+### Added
+
+- Claude Code and Antigravity CLI can run the AI analysis, as well as Codex CLI. Install the CLI on the server, sign in with the OS user that runs MailCare, and select it under "Settings -> General".
+
+### Changed
+
+- The list of models under "Settings -> General" shows the ones currently available.
+
+### Fixed
+
+- Alerts are no longer marked "Cannot be analyzed" when Codex CLI runs out of credits or is temporarily overloaded. They are analyzed later.
+- Analyses no longer stop with a false "usage limit reached" because the mail being analyzed mentions a rate limit or a quota.
+- When the AI reaches its usage limit, you can switch to another AI CLI or model and analyze right away.
+
+### Security
+
+- Analyses no longer leave mail contents in the history of Codex CLI (`~/.codex/sessions`). The history of earlier analyses stays there until you delete it; the same folder also holds your own Codex sessions.
+
 ## [0.3.4] - 2026-12-03
 
 ### Changed

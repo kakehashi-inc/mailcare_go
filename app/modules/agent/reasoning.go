@@ -35,8 +35,10 @@ type ReasoningSelector interface {
 	// launch argv after the model arguments. level is never empty.
 	ReasoningArgs(level string) []string
 	// ReasoningLevels maps each model the CLI knows to the levels it
-	// accepts, in the order the CLI lists them (nil when unknown). It must
-	// be cheap and must not fail.
+	// accepts, in the order the CLI lists them, while the CLI has not been
+	// asked (ModelLister); nil when unknown. The key "" holds the levels
+	// that can be set while no model is named. It must be cheap and must
+	// not fail.
 	ReasoningLevels() map[string][]string
 }
 
@@ -55,8 +57,10 @@ func ValidateReasoningEffort(level string) error {
 // CheckReasoningEffort validates a reasoning level for a provider and model
 // before it is saved: the shape (ValidateReasoningEffort), that the provider
 // accepts a level at all, and that the level is one the model accepts. The
-// accepted levels come from ReasoningLevels: for a named model the list of that model,
-// for the CLI default model (model "") the levels of every known model.
+// accepted levels come from the last answer of the CLI (ModelLister), else from
+// ReasoningLevels: for a named model the list of that model, for the CLI
+// default model (model "") the list under the key "" or, without one, the
+// levels of every known model.
 // When the levels are unknown (the provider cannot tell, or the model is not
 // listed) only the shape is checked.
 func CheckReasoningEffort(provider, model, level string) error {
@@ -75,24 +79,27 @@ func CheckReasoningEffort(provider, model, level string) error {
 	if !ok {
 		return wording.New("validation.agent.reasoningUnsupported", fmt.Sprintf("agent provider %q does not accept a reasoning effort", p.Name()))
 	}
-	known := s.ReasoningLevels()
-	var accepted []string
+	known := knownLevels(p, s)
 	model = strings.TrimSpace(model)
-	if model != "" {
-		levels, listed := known[model]
-		if !listed {
+	accepted, listed := known[model]
+	if !listed {
+		if model != "" {
 			return nil
 		}
-		accepted = levels
-	} else {
-		accepted = unionLevels(known)
+		if accepted = unionLevels(known); len(accepted) == 0 {
+			return nil
+		}
 	}
-	if len(accepted) == 0 || slices.Contains(accepted, level) {
+	if slices.Contains(accepted, level) {
 		return nil
+	}
+	if len(accepted) == 0 {
+		return wording.New("validation.agent.reasoningInvalid",
+			fmt.Sprintf("agent reasoning effort %q cannot be set: the model accepts none", level))
 	}
 	if model == "" {
 		return wording.New("validation.agent.reasoningInvalid",
-			fmt.Sprintf("agent reasoning effort %q is not accepted by any known model (accepted: %s)", level, strings.Join(accepted, ", ")))
+			fmt.Sprintf("agent reasoning effort %q is not accepted while no model is set (accepted: %s)", level, strings.Join(accepted, ", ")))
 	}
 	return wording.New("validation.agent.reasoningInvalid",
 		fmt.Sprintf("agent reasoning effort %q is not accepted by model %q (accepted: %s)", level, model, strings.Join(accepted, ", ")))
@@ -117,6 +124,15 @@ func unionLevels(known map[string][]string) []string {
 	return out
 }
 
+// knownLevels returns the levels the CLI told when it was last asked, else
+// what the provider knows without asking.
+func knownLevels(p Provider, s ReasoningSelector) map[string][]string {
+	if c, ok := catalogOf(p.Name()); ok {
+		return c.levels()
+	}
+	return s.ReasoningLevels()
+}
+
 // reasoningInfo returns the reasoning option and the known levels of a
 // provider ("" and nil when it does not support a reasoning level).
 func reasoningInfo(p Provider) (option string, levels map[string][]string) {
@@ -124,7 +140,7 @@ func reasoningInfo(p Provider) (option string, levels map[string][]string) {
 	if !ok {
 		return "", nil
 	}
-	return s.ReasoningOption(), s.ReasoningLevels()
+	return s.ReasoningOption(), knownLevels(p, s)
 }
 
 // ProviderSupportsReasoning reports whether the named provider accepts a

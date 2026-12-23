@@ -61,18 +61,23 @@ func commandAvailable(argv []string) bool {
 func Providers() []ProviderStatus {
 	out := make([]ProviderStatus, 0, len(providers))
 	for _, p := range providers {
-		option, models := modelInfo(p)
-		if models == nil {
-			models = []string{}
-		}
-		reasoningOption, levels := reasoningInfo(p)
-		if levels == nil {
-			levels = map[string][]string{}
-		}
-		out = append(out, ProviderStatus{Name: p.Name(), Label: p.Label(), Available: commandAvailable(p.Command()),
-			ModelOption: option, Models: models, ReasoningOption: reasoningOption, ReasoningLevels: levels})
+		out = append(out, providerStatus(p))
 	}
 	return out
+}
+
+// providerStatus describes one provider with what is known about its models.
+func providerStatus(p Provider) ProviderStatus {
+	option, models := modelInfo(p)
+	if models == nil {
+		models = []string{}
+	}
+	reasoningOption, levels := reasoningInfo(p)
+	if levels == nil {
+		levels = map[string][]string{}
+	}
+	return ProviderStatus{Name: p.Name(), Label: p.Label(), Available: commandAvailable(p.Command()),
+		ModelOption: option, Models: models, ReasoningOption: reasoningOption, ReasoningLevels: levels}
 }
 
 // IsValidProvider reports whether name is registered.

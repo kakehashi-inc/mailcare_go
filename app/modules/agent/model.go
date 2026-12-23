@@ -32,7 +32,8 @@ type ModelSelector interface {
 	// Command(). model is never empty.
 	ModelArgs(model string) []string
 	// Models lists model names the CLI accepts, for reference in the
-	// settings (nil when unknown). It must be cheap and must not fail.
+	// settings while the CLI has not been asked (ModelLister); nil when
+	// unknown. It must be cheap and must not fail.
 	Models() []string
 }
 
@@ -72,6 +73,9 @@ func modelInfo(p Provider) (option string, models []string) {
 	s, ok := p.(ModelSelector)
 	if !ok {
 		return "", nil
+	}
+	if c, ok := catalogOf(p.Name()); ok {
+		return s.ModelOption(), c.names()
 	}
 	return s.ModelOption(), s.Models()
 }

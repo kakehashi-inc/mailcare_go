@@ -8,6 +8,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"mailcare/app/models"
 	"mailcare/app/modules/wording"
@@ -74,6 +75,35 @@ func writeCodexCache(t *testing.T) {
 		{"slug":"m2","visibility":"list","priority":2,"supported_reasoning_levels":[{"effort":"medium"}]}]}`
 	if err := os.WriteFile(filepath.Join(home, "models_cache.json"), []byte(cache), 0o600); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestAgentLimitGoesWithProviderAndModel(t *testing.T) {
+	db := newTestDB(t)
+	until := time.Now().Add(time.Hour).Truncate(time.Second)
+	str := func(s string) *string { return &s }
+	for _, c := range []struct {
+		name   string
+		change func() error
+		kept   bool
+	}{
+		{"same provider", func() error { return SetAgentProvider(db, DefaultAgentProvider) }, true},
+		{"same values in the form", func() error { return SaveAgentSettings(db, str(DefaultAgentProvider), str(""), str("")) }, true},
+		{"other model", func() error { return SetAgentModel(db, "model-a") }, false},
+		{"same model", func() error { return SetAgentModel(db, "model-a") }, true},
+		{"other model in the form", func() error { return SaveAgentSettings(db, nil, str("model-b"), nil) }, false},
+		{"other provider", func() error { return SetAgentProvider(db, "claude") }, false},
+		{"other provider in the form", func() error { return SaveAgentSettings(db, str("agy"), nil, nil) }, false},
+	} {
+		if err := SetAgentLimitedUntil(db, until); err != nil {
+			t.Fatal(err)
+		}
+		if err := c.change(); err != nil {
+			t.Fatalf("%s: %v", c.name, err)
+		}
+		if got, limited := ResolveAgentLimitedUntil(db); limited != c.kept || (limited && !got.Equal(until)) {
+			t.Errorf("%s: limit %v (recorded %v), want recorded %v", c.name, got, limited, c.kept)
+		}
 	}
 }
 

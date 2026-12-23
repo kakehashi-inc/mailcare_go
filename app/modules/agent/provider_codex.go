@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
 	"os"
@@ -30,9 +31,12 @@ func (codexProvider) Label() string { return "Codex" }
 // workspace) and writes nothing. The workspace is a throwaway non-git
 // directory, which codex exec rejects unless --skip-git-repo-check is set.
 // There is no {prompt}/{prompt_file} placeholder, so the prompt is fed on
-// stdin.
+// stdin. --ephemeral saves no session, and the hooks of the user, which are
+// given the prompt and the output of the tools, stay off: no copy of the
+// evidence is left in the profile of codex.
 func (codexProvider) Command() []string {
-	return []string{"codex", "exec", "--sandbox", "read-only", "--skip-git-repo-check"}
+	return []string{"codex", "exec", "--sandbox", "read-only", "--skip-git-repo-check",
+		"--ephemeral", "-c", "features.hooks=false"}
 }
 
 // ModelOption / ModelArgs (ModelSelector): codex exec takes the model as
@@ -43,8 +47,7 @@ func (codexProvider) ModelArgs(model string) []string {
 	return []string{"--model", model}
 }
 
-// codexModel is one entry of the model cache codex keeps in $CODEX_HOME
-// (default ~/.codex) for the model picker of codex.
+// codexModel is one entry of the model list of codex.
 type codexModel struct {
 	Slug            string `json:"slug"`
 	Visibility      string `json:"visibility"`
@@ -54,9 +57,40 @@ type codexModel struct {
 	} `json:"supported_reasoning_levels"`
 }
 
-// readCodexModels reads the model cache in priority order. The file is
-// written by codex itself and its format is not a public contract, so any
-// problem yields nil.
+// parseCodexModels reads a model list of codex ("codex debug models" and the
+// model cache have the same form) in priority order. The form is not a public
+// contract, so any problem yields nil.
+func parseCodexModels(data []byte) []codexModel {
+	var list struct {
+		Models []codexModel `json:"models"`
+	}
+	if json.Unmarshal(data, &list) != nil {
+		return nil
+	}
+	sort.SliceStable(list.Models, func(i, j int) bool { return list.Models[i].Priority < list.Models[j].Priority })
+	return list.Models
+}
+
+// ListModels (ModelLister): "codex debug models" prints the models of the
+// signed-in account as JSON.
+func (codexProvider) ListModels(ctx context.Context) (Catalog, error) {
+	out, err := askCLI(ctx, []string{"codex", "debug", "models"}, "")
+	if err != nil {
+		return Catalog{}, err
+	}
+	var c Catalog
+	for _, m := range parseCodexModels(out) {
+		var levels []string
+		for _, l := range m.ReasoningLevels {
+			levels = append(levels, l.Effort)
+		}
+		c.Models = append(c.Models, CatalogModel{Name: m.Slug, Levels: levels, Hidden: m.Visibility != "list"})
+	}
+	return c, nil
+}
+
+// readCodexModels reads the model cache codex keeps in $CODEX_HOME (default
+// ~/.codex) since it was last used; nil when there is none.
 func readCodexModels() []codexModel {
 	home := os.Getenv("CODEX_HOME")
 	if home == "" {
@@ -70,14 +104,7 @@ func readCodexModels() []codexModel {
 	if err != nil {
 		return nil
 	}
-	var cache struct {
-		Models []codexModel `json:"models"`
-	}
-	if json.Unmarshal(data, &cache) != nil {
-		return nil
-	}
-	sort.SliceStable(cache.Models, func(i, j int) bool { return cache.Models[i].Priority < cache.Models[j].Priority })
-	return cache.Models
+	return parseCodexModels(data)
 }
 
 // Models lists the models codex offers to the signed-in account: the
@@ -194,10 +221,31 @@ func (codexProvider) ParseUsage(raw, answer string) models.AgentRunUsage {
 // line or not.
 var codexTokensRe = regexp.MustCompile(`(?i)^tokens used:?\s*([0-9][0-9,]*)?$`)
 
-// DetectRateLimit (RateLimitDetector): codex exec prints its refusal as
-// an "ERROR: ..." line about the usage limit ("... or try again at
-// 7:22 PM.") on stderr, which the generic markers recognize; the "ERROR:" prefix is not
-// required because the same text also appears without it in some versions.
+// codexErrorPrefix starts the line in which codex exec reports why a turn
+// failed.
+const codexErrorPrefix = "ERROR:"
+
+// codexLimitMarkers are lower-case messages of codex about a used-up credit
+// or budget, a plan without Codex, and a server out of capacity that the
+// generic markers do not cover (codex-rs/protocol/src/error.rs).
+var codexLimitMarkers = []string{
+	"out of credits",
+	"spend cap",
+	"spend limit",
+	"to use codex with your chatgpt plan",
+	"model is at capacity",
+	"capacity is unavailable",
+	"capacity unavailable",
+	"experiencing high demand",
+}
+
+// DetectRateLimit (RateLimitDetector): a refusal is an "ERROR: ..." line
+// ("ERROR: You've hit your usage limit. ... or try again at 7:22 PM.") with a
+// generic marker or one of codexLimitMarkers. The other lines are not looked
+// at, because they hold the output of the commands codex ran on the mail.
 func (codexProvider) DetectRateLimit(out string) RateLimitOutcome {
-	return DetectRateLimitMarkers(out)
+	return detectLimitLines(out, func(line string) (string, bool) {
+		return line, strings.HasPrefix(line, codexErrorPrefix) &&
+			(hasRateLimitMarker(line) || containsAny(line, codexLimitMarkers))
+	})
 }

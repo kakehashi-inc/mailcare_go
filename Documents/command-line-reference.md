@@ -557,7 +557,8 @@ Applies the retentions now, as the daily cleanup at `cleanup_time` does. For eac
    the server retention and the mail retention from the IMAP server (cannot be undone).
 2. Removes the mail older than the mail retention (`mail_keep_days`); groups left without mail are deleted.
 3. Removes temporary files left by interrupted writes (older than 1 day).
-4. Removes agent working directories older than `agent_keep_days`.
+4. Removes what an agent CLI still keeps of ended analyses, and the agent working directories older than
+   `agent_keep_days`.
 5. Removes probe mail records older than the mail retention (7 days at least).
 6. Removes jobs finished more than 30 days ago, and stored DNS check results and reporting MTA lookups past their
    retention.
@@ -779,17 +780,20 @@ Changes one setting.
 
 | Key | Value | Default |
 | --- | --- | --- |
-| `agent_provider` | Provider of the agent CLI (registered now: `codex`) | `codex` |
+| `agent_provider` | Provider of the agent CLI (`agy`, `claude` or `codex`) | `codex` |
 | `agent_model` | Model passed to the CLI; `""` = the default of the CLI | Default of the CLI |
 | `agent_reasoning_effort` | Reasoning level passed to the CLI; `""` = the setting of the CLI | Setting of the CLI |
 | `agent_enabled` | Automatic analysis on or off | On |
 | `agent_keep_days` | Working directory retention in days, 1-365 | 30 |
 
-- Changing `agent_provider` clears `agent_model` and `agent_reasoning_effort`.
+- Changing `agent_provider` clears `agent_model` and `agent_reasoning_effort`. Changing `agent_provider` or `agent_model`
+  also clears a recorded usage limit, so that an analysis can run at once.
 - `agent_model` is refused when its form is invalid or the model does not accept the saved reasoning level (change
   `agent_reasoning_effort` first).
 - `agent_reasoning_effort` is refused when its form is invalid, the provider has no reasoning level, or the saved model
   does not accept it.
+- `agy` does not start when the model lacks the reasoning level or its name already ends with another one
+  (`gemini-4-neon-high` with `low`). `agy models` lists the models with their levels.
 
 ### 10.7 Notifications and SMTP
 

@@ -751,6 +751,8 @@
             "workersHint": "Number of jobs that run at the same time. Accounts on the same IMAP server are processed one at a time.",
             "agentModelPlaceholder": "Not set (CLI default model)",
             "agentModelExamples": "Available models (click to enter)",
+            "agentModelLoading": "Getting the list of models from the CLI...",
+            "agentModelLoadFailed": "Could not get the current list of models. Check that the CLI is signed in with the OS user that runs MailCare.",
             "agentModelUnsupported": "This provider does not support selecting a model.",
             "agentReasoningUnset": "Not set (CLI setting)",
             "agentReasoningUnsupported": "This provider does not support selecting a reasoning level.",

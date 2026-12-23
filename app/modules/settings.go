@@ -118,10 +118,19 @@ func (u *SettingsUpdate) AgentSettings(db *sql.DB, provider, model, level *strin
 	if err := CheckAgentSettings(finalProvider, finalModel, finalLevel); err != nil {
 		return err
 	}
+	if finalProvider != ResolveAgentProvider(db) || finalModel != ResolveAgentModel(db) {
+		u.forgetAgentLimit()
+	}
 	u.set(SettingAgentProvider, finalProvider, finalProvider == DefaultAgentProvider)
 	u.set(SettingAgentModel, finalModel, finalModel == "")
 	u.set(SettingAgentReasoningEffort, finalLevel, finalLevel == "")
 	return nil
+}
+
+// forgetAgentLimit removes the recorded usage limit, which concerns only the
+// provider and model that met it.
+func (u *SettingsUpdate) forgetAgentLimit() {
+	u.set(SettingAgentLimitedUntil, "", true)
 }
 
 // AgentEnabled sets the agent switch.
@@ -358,8 +367,8 @@ func ResolveAgentProvider(db *sql.DB) string {
 // SetAgentProvider persists the agent provider (non-default only). The caller
 // validates the name against the registered providers. Model names and
 // reasoning levels differ between providers, so switching to another
-// provider clears both (callers that set them too set them afterwards), in
-// the same transaction as the provider.
+// provider clears both (callers that set them too set them afterwards) and
+// the recorded usage limit, in the same transaction as the provider.
 func SetAgentProvider(db *sql.DB, name string) error {
 	name = strings.TrimSpace(name)
 	if name == "" {
@@ -369,6 +378,7 @@ func SetAgentProvider(db *sql.DB, name string) error {
 		if name != ResolveAgentProvider(db) {
 			u.set(SettingAgentModel, "", true)
 			u.set(SettingAgentReasoningEffort, "", true)
+			u.forgetAgentLimit()
 		}
 		u.set(SettingAgentProvider, name, name == DefaultAgentProvider)
 		return nil
@@ -388,16 +398,21 @@ func ResolveAgentModel(db *sql.DB) string {
 // SetAgentModel validates and persists the agent model ("" restores the CLI
 // default by removing the setting). The saved reasoning level must stay
 // valid for the new model (CheckAgentSettings); otherwise nothing is saved.
+// Another model clears the recorded usage limit.
 func SetAgentModel(db *sql.DB, model string) error {
 	model = strings.TrimSpace(model)
 	if err := agent.ValidateModel(model); err != nil {
 		return err
 	}
-	return withSettingsLock(func() error {
+	return UpdateSettings(db, func(u *SettingsUpdate) error {
 		if err := CheckAgentSettings(ResolveAgentProvider(db), model, ResolveAgentReasoningEffort(db)); err != nil {
 			return err
 		}
-		return PersistSetting(db, SettingAgentModel, model, model == "")
+		if model != ResolveAgentModel(db) {
+			u.forgetAgentLimit()
+		}
+		u.set(SettingAgentModel, model, model == "")
+		return nil
 	})
 }
 
@@ -445,12 +460,27 @@ func SetAgentLimitedUntil(db *sql.DB, until time.Time) error {
 	return persistLocked(db, SettingAgentLimitedUntil, until.UTC().Format(time.RFC3339), until.IsZero())
 }
 
+// RecordAgentLimit records the end of the usage limit that provider met with
+// model. recorded is false, and nothing is saved, when the settings name
+// another provider or model by now.
+func RecordAgentLimit(db *sql.DB, provider, model string, until time.Time) (recorded bool, err error) {
+	err = withSettingsLock(func() error {
+		if provider != ResolveAgentProvider(db) || model != ResolveAgentModel(db) {
+			return nil
+		}
+		recorded = true
+		return PersistSetting(db, SettingAgentLimitedUntil, until.UTC().Format(time.RFC3339), false)
+	})
+	return recorded && err == nil, err
+}
+
 // SaveAgentSettings changes any of the agent provider, model and reasoning
 // level at once (nil = unchanged): the resulting combination is checked
 // first (CheckAgentSettings) and nothing is saved when it is refused. A
 // provider change without a model or level clears them, as SetAgentProvider
-// does. The provider name must be registered (checked by the caller). The
-// three are saved together (SettingsUpdate).
+// does, and another provider or model clears the recorded usage limit. The
+// provider name must be registered (checked by the caller). The three are
+// saved together (SettingsUpdate).
 func SaveAgentSettings(db *sql.DB, provider, model, level *string) error {
 	return UpdateSettings(db, func(u *SettingsUpdate) error {
 		return u.AgentSettings(db, provider, model, level)

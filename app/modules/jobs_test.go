@@ -1392,6 +1392,31 @@ func TestManualAnalysisOfRecipientGroupAfterUsageLimit(t *testing.T) {
 	}
 }
 
+func TestRecordUsageLimit(t *testing.T) {
+	db := newTestDB(t)
+	jm, _ := newTestJobManager(t, db)
+	for _, c := range []struct {
+		name, provider, model, retry string
+		recorded                     bool
+	}{
+		{"hours ahead", DefaultAgentProvider, "", " (retry after 3 hours)", true},
+		{"a week ahead", DefaultAgentProvider, "", " (retry after 7 days)", true},
+		{"a month ahead", DefaultAgentProvider, "", " (retry after 30 days)", false},
+		{"no time", DefaultAgentProvider, "", "", false},
+		{"provider changed meanwhile", "claude", "", " (retry after 3 hours)", false},
+		{"model changed meanwhile", DefaultAgentProvider, "model-a", " (retry after 3 hours)", false},
+	} {
+		if err := SetAgentLimitedUntil(db, time.Time{}); err != nil {
+			t.Fatal(err)
+		}
+		var lines []string
+		jm.recordUsageLimit(c.provider, c.model, "usage limit reached"+c.retry, func(line string) { lines = append(lines, line) })
+		if _, limited := ResolveAgentLimitedUntil(db); limited != c.recorded || len(lines) != 1 {
+			t.Errorf("%s: recorded %v, want %v (progress %q)", c.name, limited, c.recorded, lines)
+		}
+	}
+}
+
 func TestAnalyzeDuringUsageLimit(t *testing.T) {
 	db := newTestDB(t)
 	jm, key := newTestJobManager(t, db)

@@ -1,5 +1,5 @@
-// Package agent runs an external agent CLI (codex today; more providers can be
-// registered) over one bounce group to produce a cause analysis and a
+// Package agent runs an external agent CLI (agy, claude or codex; more providers
+// can be registered) over one bounce group to produce a cause analysis and a
 // recommended action, and stores the result as an agent report in the
 // per-mailbox index.
 //
@@ -16,11 +16,13 @@
 // files of an earlier successful one. The CLI runs with that directory as
 // its working directory and reads nothing but the evidence files in it; the
 // prompt goes in on stdin and is written to PROMPT.md only after the CLI has
-// ended, so the agent never finds a copy of it to read again.
+// ended, so the agent never finds a copy of it to read again (a CLI that takes
+// its prompt from {prompt_file} gets PROMPT.md before the run instead).
 //
-//	<address>/<group_key>/<report_id>/AGENTS.md              copied from templates/agent/<provider>/ (if present)
+//	<address>/<group_key>/<report_id>/AGENTS.md              copied from templates/agent/<provider>/ (if present; CLAUDE.md for claude)
 //	<address>/<group_key>/<report_id>/evidence/<key>.txt     full evidence of one sample notice; <key>-dmarc-<id>.txt for a DMARC record (see evidence.go)
-//	<address>/<group_key>/<report_id>/PROMPT.md              the prompt fed to the CLI (written after the run)
+//	<address>/<group_key>/<report_id>/PROMPT.md              the prompt fed to the CLI (written after the run, before it for {prompt_file})
+//	<address>/<group_key>/<report_id>/agy.log                the log of agy (agy only; until its record of the run is deleted, see record.go)
 //	<address>/<group_key>/<report_id>/RESULT.log             verdict + full CLI transcript of the run
 //	<address>/<group_key>/<report_id>/REPORT.md              the extracted report (Markdown; successful runs only)
 //

@@ -979,8 +979,9 @@ func serverRetentionApplies(mb *models.Mailbox) bool {
 // belonged to recounted, the groups left empty deleted with their reports)
 // together with the leftovers of interrupted writes in the mailbox
 // directory (mailengine.RemoveStaleTempFiles; counted in a progress line
-// only), then the agent run directories older than agent_keep_days
-// (agent.CleanupWorkspaces), then the finished jobs older than jobRetention
+// only), then the records an agent CLI still keeps of ended runs
+// (agent.RemoveLeftRecords) and the agent run directories older than
+// agent_keep_days (agent.CleanupWorkspaces), then the finished jobs older than jobRetention
 // (the job history is global, so every child of the daily run tries it and
 // the first one does the work). A later step runs even when an earlier one
 // failed; the result line counts what was removed and any failure makes the
@@ -1026,6 +1027,14 @@ func (m *JobManager) runCleanup(ctx context.Context, mb *models.Mailbox, progres
 	if _, err := mailengine.RemoveStaleTempFiles(m.mailsRoot, mb.Address, mailengine.Progress(progress)); err != nil {
 		progress(fmt.Sprintf("error: temporary files: %v", err))
 		errs = append(errs, fmt.Errorf("temporary files: %w", err))
+	}
+	records, err := agent.RemoveLeftRecords(ctx, m.agentRoot, mb.Address)
+	if records > 0 {
+		progress(fmt.Sprintf("removed %d record(s) an agent CLI kept of its runs", records))
+	}
+	if err != nil {
+		progress(fmt.Sprintf("error: agent records: %v", err))
+		errs = append(errs, fmt.Errorf("agent records: %w", err))
 	}
 	workspaces, err := agent.CleanupWorkspaces(m.agentRoot, mb.Address, agentKeep)
 	if workspaces > 0 {
@@ -1320,7 +1329,7 @@ func (m *JobManager) runAnalyze(ctx context.Context, job *models.Job, mb *models
 					progress(skipped)
 					failures = append(failures, skipped)
 				}
-				m.recordUsageLimit(report.ErrorMessage, progress)
+				m.recordUsageLimit(provider, model, report.ErrorMessage, progress)
 				return fmt.Sprintf("analyzed %d, failed %d", done, failed), errors.New(strings.Join(failures, "; "))
 			}
 		default:
@@ -1335,19 +1344,31 @@ func (m *JobManager) runAnalyze(ctx context.Context, job *models.Job, mb *models
 	return result, nil
 }
 
-// recordUsageLimit records when the agent's usage limit is lifted, when the
-// CLI named the time (SettingAgentLimitedUntil): until then no analysis
-// launches the CLI, and the scheduler queues the analysis of the waiting
-// groups AgentLimitResumeMargin after it. Without a time nothing is
-// recorded and the next scheduled check tries the analysis again.
-func (m *JobManager) recordUsageLimit(errMsg string, progress func(string)) {
-	until, ok := agent.ParseRetryTime(agent.UsageLimitRetryAfter(errMsg), time.Now())
+// recordUsageLimit records when the usage limit that provider met with model
+// is lifted, when the CLI named the time (SettingAgentLimitedUntil): until
+// then no analysis launches the CLI, and the scheduler queues the analysis of
+// the waiting groups AgentLimitResumeMargin after it. Nothing is recorded,
+// and the next scheduled check tries the analysis again, without a time, with
+// one more than AgentLimitMaxWait ahead (a monthly budget, which may be raised
+// before), and when the provider or model has been changed meanwhile.
+func (m *JobManager) recordUsageLimit(provider, model, errMsg string, progress func(string)) {
+	now := time.Now()
+	until, ok := agent.ParseRetryTime(agent.UsageLimitRetryAfter(errMsg), now)
 	if !ok {
 		progress("the usage limit names no end; the next scheduled check tries the analysis again")
 		return
 	}
-	if err := SetAgentLimitedUntil(m.db, until); err != nil {
+	if until.Sub(now) > AgentLimitMaxWait {
+		progress("the usage limit ends in more than a week; the next scheduled check tries the analysis again")
+		return
+	}
+	recorded, err := RecordAgentLimit(m.db, provider, model, until)
+	if err != nil {
 		progress(fmt.Sprintf("warning: could not record the end of the usage limit: %v", err))
+		return
+	}
+	if !recorded {
+		progress("the agent or its model was changed; the next scheduled check tries the analysis again")
 		return
 	}
 	progress(fmt.Sprintf("usage limit until %s; the waiting groups are analyzed from %s",

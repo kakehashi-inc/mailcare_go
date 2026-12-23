@@ -1,6 +1,7 @@
 package workers
 
 import (
+	"log/slog"
 	"net/http"
 	"strings"
 	"time"
@@ -91,6 +92,30 @@ func (c *core) writeSettings(w http.ResponseWriter, r *http.Request) {
 
 func (c *core) handleGetSettings(w http.ResponseWriter, r *http.Request) {
 	c.writeSettings(w, r)
+}
+
+// handleRefreshAgentModels asks the CLI of the named agent provider which
+// models it offers and answers the status of the provider. When the CLI cannot
+// be asked, refreshed is false and the status holds what was known before.
+func (c *core) handleRefreshAgentModels(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Provider string `json:"provider"`
+	}
+	if !decodeJSON(w, r, &body) {
+		return
+	}
+	status, err := agent.RefreshModels(r.Context(), body.Provider)
+	if _, refused := wording.As(err); refused {
+		writeErrorMessage(w, r, err)
+		return
+	}
+	if r.Context().Err() != nil {
+		return // the caller has left
+	}
+	if err != nil {
+		slog.Warn(err.Error())
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"provider": status, "refreshed": err == nil})
 }
 
 // handleUpdateSettings changes the check times, the agent provider, model

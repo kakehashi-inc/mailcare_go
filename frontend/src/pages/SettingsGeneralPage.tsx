@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { getSettings, updateSettings, ApiError } from '../api/client';
+import { getSettings, refreshAgentModels, updateSettings, ApiError } from '../api/client';
 import { Alert } from '../components/ui/Alert';
 import { Badge } from '../components/ui/Badge';
 import { Button } from '../components/ui/Button';
@@ -21,7 +21,7 @@ import { LoadingBlock } from '../components/ui/Spinner';
 import { useToast } from '../components/ui/Toast';
 import { useAsync } from '../hooks/useAsync';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
-import { BOUNCE_CATEGORIES } from '../types';
+import { BOUNCE_CATEGORIES, type ProviderStatus } from '../types';
 import {
     DNS_CHECK_RESOLVERS,
     MAX_DNS_CHECK_RESOLVERS,
@@ -58,10 +58,11 @@ const LIST_TEXTAREA = {
 /**
  * Reasoning levels offered for a model, with the same rule the server checks on save
  * (agent.CheckReasoningEffort): a listed model offers the levels listed for it, no model offers
- * every known level, and a model the CLI does not list cannot be checked (known = false).
+ * the levels under the key '' (every known level without it), and a model the CLI does not list
+ * cannot be checked (known = false).
  */
 function reasoningChoices(levels: Record<string, string[]>, model: string): { options: string[]; known: boolean } {
-    const listed = model !== '' ? levels[model] : undefined;
+    const listed = levels[model];
     if (listed) return { options: listed, known: true };
     const all: string[] = [];
     for (const name of Object.keys(levels).sort()) {
@@ -95,6 +96,9 @@ export function SettingsGeneralPage() {
     const [workers, setWorkers] = useState('');
     const [saving, setSaving] = useState(false);
     const [dirty, setDirty] = useState(false);
+    // What the CLI of each provider answered when it was asked for its models on this page; null while it is
+    // asked, 'failed' when it gave no list.
+    const [catalogs, setCatalogs] = useState<Record<string, ProviderStatus | null | 'failed'>>({});
 
     useEffect(() => {
         if (!settings.data) return;
@@ -120,7 +124,18 @@ export function SettingsGeneralPage() {
     }, [settings.data]);
 
     const timesValid = timeListValid(times);
-    const selectedProvider = settings.data?.providers.find(p => p.name === provider);
+    const savedProvider = settings.data?.providers.find(p => p.name === provider);
+    const catalog = catalogs[provider];
+    const selectedProvider = catalog && catalog !== 'failed' ? catalog : savedProvider;
+    // The CLI of the selected provider is asked once for its current models.
+    const askProvider = savedProvider?.available && savedProvider.model_option && catalog === undefined ? provider : '';
+    useEffect(() => {
+        if (!askProvider) return;
+        setCatalogs(prev => ({ ...prev, [askProvider]: null }));
+        refreshAgentModels(askProvider)
+            .then(r => setCatalogs(prev => ({ ...prev, [askProvider]: r.refreshed ? r.provider : 'failed' })))
+            .catch(() => setCatalogs(prev => ({ ...prev, [askProvider]: 'failed' })));
+    }, [askProvider]);
     const modelSupported = Boolean(selectedProvider?.model_option);
     const modelValid = model.trim() === '' || MODEL_RE.test(model.trim());
     const reasoningSupported = Boolean(selectedProvider?.reasoning_option);
@@ -571,22 +586,28 @@ export function SettingsGeneralPage() {
                             hint={
                                 !modelSupported ? (
                                     t('field.setting.agentModelUnsupported')
-                                ) : selectedProvider && selectedProvider.models.length > 0 ? (
-                                    <span className='flex flex-wrap items-center gap-1'>
-                                        <span>{t('field.setting.agentModelExamples')}:</span>
-                                        {selectedProvider.models.map(m => (
-                                            <button
-                                                key={m}
-                                                type='button'
-                                                onClick={() => {
-                                                    setModel(m);
-                                                    setDirty(true);
-                                                }}
-                                                className='rounded bg-well px-1.5 py-0.5 font-mono text-xs text-ink hover:text-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-accent'
-                                            >
-                                                {m}
-                                            </button>
-                                        ))}
+                                ) : catalog === null || catalog === 'failed' || selectedProvider?.models.length ? (
+                                    <span className='flex flex-col gap-1'>
+                                        {catalog === null && <span>{t('field.setting.agentModelLoading')}</span>}
+                                        {catalog === 'failed' && <span>{t('field.setting.agentModelLoadFailed')}</span>}
+                                        {selectedProvider && selectedProvider.models.length > 0 && (
+                                            <span className='flex flex-wrap items-center gap-1'>
+                                                <span>{t('field.setting.agentModelExamples')}:</span>
+                                                {selectedProvider.models.map(m => (
+                                                    <button
+                                                        key={m}
+                                                        type='button'
+                                                        onClick={() => {
+                                                            setModel(m);
+                                                            setDirty(true);
+                                                        }}
+                                                        className='rounded bg-well px-1.5 py-0.5 font-mono text-xs text-ink hover:text-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-accent'
+                                                    >
+                                                        {m}
+                                                    </button>
+                                                ))}
+                                            </span>
+                                        )}
                                     </span>
                                 ) : undefined
                             }

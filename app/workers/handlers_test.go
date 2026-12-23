@@ -9,12 +9,15 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"mailcare/app/models"
 	"mailcare/app/modules"
+	"mailcare/app/modules/agent"
 	"mailcare/app/modules/mailengine"
 )
 
@@ -1492,5 +1495,56 @@ func TestSendingSourceAndDNSCheckSettings(t *testing.T) {
 	}
 	if rec := put(map[string]any{"mail_keep_days": 200, "sending_source_hosts": []string{}}); rec.Code != http.StatusOK {
 		t.Errorf("unrelated update with a broken saved combination: %d %s", rec.Code, rec.Body.String())
+	}
+}
+
+// TestRefreshAgentModels: the CLI of the named provider is asked for its
+// models, and the answer also decides which reasoning levels can be saved.
+func TestRefreshAgentModels(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("needs /bin/sh")
+	}
+	dir := t.TempDir()
+	cli := filepath.Join(dir, "agy")
+	t.Setenv("PATH", dir)
+	s := newSeededCore(t)
+	refresh := func(provider string, cookie *http.Cookie) (code int, out struct {
+		Provider  agent.ProviderStatus `json:"provider"`
+		Refreshed bool                 `json:"refreshed"`
+	}) {
+		t.Helper()
+		rec := do(t, s.h, http.MethodPost, "/api/v1/settings/agent-models", map[string]any{"provider": provider}, cookie)
+		if rec.Code == http.StatusOK {
+			decode(t, rec.Body.Bytes(), &out)
+		}
+		return rec.Code, out
+	}
+	if err := os.WriteFile(cli, []byte("#!/bin/sh\necho 'Not signed in' >&2\nexit 1\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if code, out := refresh("agy", s.admin); code != http.StatusOK || out.Refreshed || out.Provider.Name != "agy" || len(out.Provider.Models) != 0 {
+		t.Errorf("a CLI that fails: %d %+v", code, out)
+	}
+	if err := os.WriteFile(cli, []byte("#!/bin/sh\nprintf 'm-low\\tM (Low)\\nm-xhigh\\tM (XHigh)\\nplain\\tPlain\\n'\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if code, out := refresh("agy", s.admin); code != http.StatusOK || !out.Refreshed || !slices.Equal(out.Provider.Models, []string{"m", "plain"}) ||
+		!slices.Equal(out.Provider.ReasoningLevels["m"], []string{"low", "xhigh"}) {
+		t.Errorf("a CLI that answers: %d %+v", code, out)
+	}
+	for _, c := range []struct {
+		model, effort string
+		code          int
+	}{{"m", "xhigh", http.StatusOK}, {"m", "medium", http.StatusBadRequest}, {"plain", "low", http.StatusBadRequest}} {
+		rec := do(t, s.h, http.MethodPut, "/api/v1/settings", map[string]any{"agent_provider": "agy", "agent_model": c.model, "agent_reasoning_effort": c.effort}, s.admin)
+		if rec.Code != c.code {
+			t.Errorf("saving %s with %s: %d %s", c.model, c.effort, rec.Code, rec.Body.String())
+		}
+	}
+	if code, _ := refresh("nope", s.admin); code != http.StatusBadRequest {
+		t.Errorf("unknown provider: %d", code)
+	}
+	if code, _ := refresh("agy", nil); code != http.StatusUnauthorized {
+		t.Errorf("not signed in: %d", code)
 	}
 }

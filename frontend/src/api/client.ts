@@ -35,6 +35,7 @@ import type {
     ProbeSettingsDTO,
     ProbeSettingsInput,
     ProfileInput,
+    ProviderStatus,
     SettingsDTO,
     SettingsInput,
     SetupInput,
@@ -388,6 +389,14 @@ export function getSettings(): Promise<SettingsDTO> {
 
 export function updateSettings(input: SettingsInput): Promise<SettingsDTO> {
     return request<SettingsDTO>(api('/settings'), json('PUT', input));
+}
+
+/** Asks the CLI of the provider for its models (admin). `refreshed` is false when the CLI gave no list. */
+export function refreshAgentModels(provider: string): Promise<{ provider: ProviderStatus; refreshed: boolean }> {
+    return request<{ provider: ProviderStatus; refreshed: boolean }>(
+        api('/settings/agent-models'),
+        json('POST', { provider })
+    );
 }
 
 // --- Notifications (admin) ---

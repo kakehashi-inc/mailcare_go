@@ -21,8 +21,8 @@ It is a single executable for Windows, macOS and Linux, operated from a web brow
   Each alert is open, resolved or ignored; a resolved or ignored alert that receives the same problem again comes
   back for re-check.
   The overview of an alert can be downloaded as a PDF report, and as a ZIP together with its source mails.
-- **Cause analysis by an AI agent** — an AI agent (Codex CLI) writes a cause analysis and the steps to take for each
-  alert, automatically for new alerts and new kinds of bounces.
+- **Cause analysis by an AI agent** — an AI agent (Codex CLI, Claude Code or Antigravity CLI) writes a cause analysis
+  and the steps to take for each alert, automatically for new alerts and new kinds of bounces.
 - **Notification emails** — the list of alerts to act on is mailed to the users chosen as recipients.
 - **Delivery probe (send check)** — at set times, each mailbox sends a probe mail through its SMTP server, and MailCare
   checks that it arrives in a probe mailbox and reports delays and failures on the screen and by mail.
@@ -41,8 +41,11 @@ Also available:
 - **OS**: Windows, macOS or Linux (64-bit, amd64 or arm64).
 - **Port**: the web screens use port 9790 (configurable).
 - **Monitored mail accounts**: reachable over IMAP. Deleting mail from the IMAP server needs the right to delete.
-- **For cause analysis by an AI agent**: install [Codex CLI](https://github.com/openai/codex) and sign in with the OS
-  user that runs MailCare (`codex login`).
+- **For cause analysis by an AI agent**: install one of the following and sign in with the OS user that runs MailCare.
+  Codex CLI is the default; choose another one in "Settings -> General".
+  - [Codex CLI](https://github.com/openai/codex) (`codex login`)
+  - [Claude Code](https://code.claude.com/docs) (`claude auth login`)
+  - [Antigravity CLI](https://github.com/google-antigravity/antigravity-cli) 1.6 or later (`agy login`)
 - **For notification emails**: an SMTP server to send with.
 - **For the delivery probe**: a dedicated mail account that receives the probe mails (IMAP, with the right to delete)
   and the SMTP server of each mailbox.
@@ -110,7 +113,10 @@ the service with the same `--data-dir` (for example `sudo -u mailcare /opt/mailc
 
 ### 1.5 Security
 
-- Run MailCare and Codex CLI as a dedicated, unprivileged OS user that can read nothing but `data/`.
+- Run MailCare and the CLI of the AI agent as a dedicated, unprivileged OS user that can read nothing but `data/`.
+- The mail contents of an analysis do not stay in the history of the CLI (`~/.codex` and the like). Codex CLI and Claude
+  Code are told not to record it. Antigravity CLI has no such option, so MailCare deletes the record of each analysis,
+  and only that, when the analysis ends (what could not be deleted is tried again by the daily cleanup).
 - Keep the `data/` directory unreadable for other users.
 - MailCare serves plain HTTP. Over a network, put a reverse proxy with HTTPS in front of it and let MailCare accept
   only the proxy with `--web-listen 127.0.0.1`. Do not pass `/control/` through the proxy.
@@ -124,8 +130,11 @@ Besides the configured mail servers (IMAP and SMTP), MailCare connects to:
   servers of the domain asked directly.
   They learn the IP address of this server and the names asked. To avoid this, turn the DNS check off or turn on
   "Use only the OS resolver".
-- **AI agent** — for the analysis, the overview of the alert and sample bounces are sent to OpenAI through Codex CLI.
-  To send nothing, do not sign in to Codex CLI with the OS user that runs MailCare.
+- **AI agent** — for the analysis, the overview of the alert and sample bounces are sent through the chosen CLI to its
+  provider: OpenAI (Codex CLI), Anthropic (Claude Code) or Google (Antigravity CLI).
+  To send nothing, do not sign in to the chosen CLI with the OS user that runs MailCare.
+  Opening "Settings -> General" also asks the chosen CLI which models it offers, which may contact the provider; no
+  mail data is sent for this.
 
 ### 1.7 Command line
 
